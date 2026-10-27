@@ -1,4 +1,5 @@
 // apps/monitoring/src/app/layout.js
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import React from 'react';
 import localFont from 'next/font/local';
 import Providers from '@tithi/components/layout/Providers';
@@ -134,6 +135,8 @@ export default function RootLayout({ children }) {
         <Providers>
           {children}
         </Providers>
+                <SpeedInsights />
+
       </body>
     </html>
   );

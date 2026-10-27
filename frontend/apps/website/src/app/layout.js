@@ -1,4 +1,5 @@
 // apps/website/src/app/layout.js
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import React from 'react';
 import localFont from 'next/font/local';
 import Script from 'next/script';
@@ -115,6 +116,8 @@ export default function RootLayout({ children }) {
           <WebsiteChrome>{children}</WebsiteChrome>
           <Analytics />
         </Providers>
+                <SpeedInsights />
+
       </body>
     </html>
   );
