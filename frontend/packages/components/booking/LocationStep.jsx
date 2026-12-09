@@ -56,22 +56,18 @@ function detectGoogleMapsAuthError(root) {
   return true;
 }
 
-function googleMapsScriptUrl() {
-  const params = new URLSearchParams({
-    key: configuredMapsKey || '',
-    libraries: 'places',
-    language: 'en',
-    loading: 'async',
-  });
-  return `https://maps.googleapis.com/maps/api/js?${params.toString()}`;
-}
-
-function hasGoogleMapsReady(requirePlaces = false) {
+function hasGoogleMapsReady() {
   if (window.__tithiGoogleMapsError) return false;
   const maps = window.google?.maps;
-  if (!maps?.Map || !maps?.Geocoder) return false;
-  if (requirePlaces && !maps.places?.Autocomplete) return false;
-  return true;
+  return Boolean(maps?.importLibrary);
+}
+
+function loadGoogleMapsLibraries(requirePlaces = false) {
+  const maps = window.google?.maps;
+  if (!maps?.importLibrary) return Promise.reject(new Error('Google Maps library importer is unavailable.'));
+  const libraries = [maps.importLibrary('maps'), maps.importLibrary('geocoding')];
+  if (requirePlaces) libraries.push(maps.importLibrary('places'));
+  return Promise.all(libraries);
 }
 
 function installGoogleMapsAuthHandler() {
@@ -88,24 +84,13 @@ function ensureGoogleMapsLoaded({ requirePlaces = false, timeoutMs = 25000 } = {
   if (!hasUsableMapsKey) return Promise.reject(new Error('Google Maps key is not configured.'));
   if (typeof window === 'undefined') return Promise.reject(new Error('Google Maps can only load in the browser.'));
   if (window.__tithiGoogleMapsError) return Promise.reject(window.__tithiGoogleMapsError);
-  if (hasGoogleMapsReady(requirePlaces)) return Promise.resolve();
+  if (hasGoogleMapsReady()) return loadGoogleMapsLibraries(requirePlaces);
 
   installGoogleMapsAuthHandler();
 
-  let script = document.getElementById(GOOGLE_MAPS_SCRIPT_ID)
+  const script = document.getElementById(GOOGLE_MAPS_SCRIPT_ID)
     || document.querySelector('script[src*="maps.googleapis.com/maps/api/js"]');
-
-  if (!script) {
-    script = document.createElement('script');
-    script.id = GOOGLE_MAPS_SCRIPT_ID;
-    script.src = googleMapsScriptUrl();
-    script.async = true;
-    script.defer = true;
-    script.onerror = () => markMapsError(new Error('Google Maps script failed to load.'));
-    document.head.appendChild(script);
-  } else if (!script.id) {
-    script.id = GOOGLE_MAPS_SCRIPT_ID;
-  }
+  if (!script) return Promise.reject(new Error('Google Maps script is not present in the app layout.'));
 
   return new Promise((resolve, reject) => {
     const startedAt = Date.now();
@@ -125,10 +110,10 @@ function ensureGoogleMapsLoaded({ requirePlaces = false, timeoutMs = 25000 } = {
     };
 
     function check() {
-      if (hasGoogleMapsReady(requirePlaces)) {
+      if (hasGoogleMapsReady()) {
         cleanup();
         dispatchMapsEvent(GOOGLE_MAPS_READY_EVENT);
-        resolve();
+        loadGoogleMapsLibraries(requirePlaces).then(resolve).catch(reject);
         return;
       }
       if (window.__tithiGoogleMapsError) {
@@ -423,6 +408,8 @@ function validateManualAddress(address, serviceType, role) {
 function MapPickerModal({ open, title, role, serviceType, initialValue, onClose, onPick }) {
   const mapRef = useRef(null);
   const mapInstanceRef = useRef(null);
+  const mapsLibraryRef = useRef(null);
+  const geocodingLibraryRef = useRef(null);
   const geocodeRequestRef = useRef(0);
   const reverseGeocodeRef = useRef(null);
   const openSnapshotRef = useRef({ latLng: null, address: '' });
@@ -473,99 +460,31 @@ function MapPickerModal({ open, title, role, serviceType, initialValue, onClose,
     if (!open) return undefined;
     let cancelled = false;
     let cancelAutoLocate = null;
+    let resizeObserver = null;
     const snapshot = openSnapshotRef.current;
     const startLatLng = snapshot.latLng || SURAT_CENTER;
     const startAddress = snapshot.address || '';
 
-    const fallbackToNearbyPlace = (latLng, sourceStatus, requestId) => {
-      const places = window.google?.maps?.places;
-      const map = mapInstanceRef.current;
-      if (!places?.PlacesService || !map) {
-        debugMapLog('[MapPicker] places fallback unavailable', { sourceStatus, latLng });
-        reportMapIssue('[MapPicker] PlacesService unavailable. Check that the Places API is enabled for the Google Maps key.', { sourceStatus, latLng });
-        setAddress('');
-        setPlaceForAddress(null);
-        setError('Could not find a readable address for this point. Please choose a nearby road/building or search the address.');
-        return;
-      }
-
-      const service = new places.PlacesService(map);
-      service.nearbySearch({
-        location: latLng,
-        rankBy: places.RankBy.DISTANCE,
-      }, (nearbyResults, nearbyStatus) => {
-        if (cancelled || requestId !== geocodeRequestRef.current) return;
-        debugMapLog('[MapPicker] places nearby result', {
-          sourceStatus,
-          status: nearbyStatus,
-          latLng,
-          resultCount: nearbyResults?.length || 0,
-          firstPlace: nearbyResults?.[0]?.name || '',
-        });
-        if (nearbyStatus !== places.PlacesServiceStatus.OK) {
-          reportMapIssue('[MapPicker] Places nearbySearch failed. Check Places API, billing, quota, and key restrictions.', { status: nearbyStatus, sourceStatus, latLng });
-        }
-
-        const nearest = nearbyStatus === places.PlacesServiceStatus.OK
-          ? nearbyResults?.find((place) => place.place_id)
-          : null;
-
-        if (!nearest) {
-          setLoadingAddress(false);
-          setAddress('');
-          setPlaceForAddress(null);
-          setError('Could not find a readable address for this point. Please choose a nearby road/building or search the address.');
-          return;
-        }
-
-        service.getDetails({
-          placeId: nearest.place_id,
-          fields: ['formatted_address', 'geometry', 'address_components', 'name', 'vicinity'],
-        }, (details, detailsStatus) => {
-          if (cancelled || requestId !== geocodeRequestRef.current) return;
-          setLoadingAddress(false);
-          const detailsAddress = readableAddressFromPlace(details)
-            || cleanReadableAddress(details?.vicinity)
-            || cleanReadableAddress(nearest.vicinity)
-            || cleanReadableAddress(nearest.name);
-          debugMapLog('[MapPicker] places details result', {
-            sourceStatus,
-            status: detailsStatus,
-            latLng,
-            address: detailsAddress,
-          });
-          if (detailsStatus !== places.PlacesServiceStatus.OK) {
-            reportMapIssue('[MapPicker] Places getDetails failed. Check Places API, billing, quota, and key restrictions.', { status: detailsStatus, sourceStatus, latLng });
-          }
-
-          if (detailsStatus === places.PlacesServiceStatus.OK && detailsAddress) {
-            setAddress(detailsAddress);
-            setPlaceForAddress({ ...details, formatted_address: detailsAddress });
-          } else {
-            setAddress('');
-            setPlaceForAddress(null);
-            setError('Could not find a readable address for this point. Please choose a nearby road/building or search the address.');
-          }
-        });
-      });
-    };
-
     const reverseGeocode = (latLng) => {
+      const requestId = geocodeRequestRef.current + 1;
+      geocodeRequestRef.current = requestId;
+      setAddress('');
+      setPlaceForAddress(null);
       const validation = validateLatLng(latLng, serviceType, role);
       if (validation) {
+        setLoadingAddress(false);
         setError(validation);
         return;
       }
       setError('');
-      if (!window.google?.maps?.Geocoder) {
+      if (!geocodingLibraryRef.current?.Geocoder) {
         reportMapIssue('[MapPicker] Geocoder unavailable. Check that Maps JavaScript API loaded with the geocoding library available.', { latLng });
+        setLoadingAddress(false);
         setError('Google Maps geocoder is not available yet. Please try again.');
         return;
       }
       setLoadingAddress(true);
-      const requestId = geocodeRequestRef.current + 1;
-      geocodeRequestRef.current = requestId;
-      const geocoder = new window.google.maps.Geocoder();
+      const geocoder = new geocodingLibraryRef.current.Geocoder();
       geocoder.geocode({ location: latLng, region: 'IN', language: 'en' }, (results, status) => {
         if (cancelled || requestId !== geocodeRequestRef.current) return;
         const readablePlace = status === 'OK' ? chooseReadablePlace(results, latLng) : null;
@@ -578,6 +497,7 @@ function MapPickerModal({ open, title, role, serviceType, initialValue, onClose,
           address: readable,
         });
         if (status !== 'OK') {
+          console.error('[MapPicker] Reverse geocoding failed:', status, { latLng });
           reportMapIssue('[MapPicker] Reverse geocode failed. Check Geocoding API, billing, quota, and key restrictions.', { status, latLng });
         }
         if (readablePlace && readable) {
@@ -585,7 +505,12 @@ function MapPickerModal({ open, title, role, serviceType, initialValue, onClose,
           setAddress(readable);
           setPlaceForAddress({ ...readablePlace, formatted_address: readable });
         } else {
-          fallbackToNearbyPlace(latLng, status, requestId);
+          setLoadingAddress(false);
+          setAddress('');
+          setPlaceForAddress(null);
+          setError(status === 'OK'
+            ? 'Could not find a readable address for this point. Please choose a nearby road/building or search the address.'
+            : 'Google could not find an address here. Check that the Geocoding API is enabled, or search the address.');
         }
       });
     };
@@ -593,11 +518,12 @@ function MapPickerModal({ open, title, role, serviceType, initialValue, onClose,
 
     const centerFromTypedArea = (map) => {
       const typedAddress = String(startAddress).trim();
-      if (!typedAddress || snapshot.latLng || !window.google?.maps?.Geocoder) return;
-      const geocoder = new window.google.maps.Geocoder();
+      if (!typedAddress || snapshot.latLng || !geocodingLibraryRef.current?.Geocoder) return;
+      const geocoder = new geocodingLibraryRef.current.Geocoder();
       geocoder.geocode({ address: typedAddress, componentRestrictions: { country: 'IN' } }, (results, status) => {
         if (cancelled) return;
         if (status !== 'OK' || !results?.[0]) {
+          console.error('[MapPicker] Typed-address geocoding failed:', status, { address: typedAddress });
           reportMapIssue('[MapPicker] Initial typed-address geocode failed. Check Geocoding API, billing, quota, and key restrictions.', { status, address: typedAddress });
           return;
         }
@@ -617,13 +543,13 @@ function MapPickerModal({ open, title, role, serviceType, initialValue, onClose,
 
     const initialise = () => {
       if (cancelled || mapInstanceRef.current || !mapRef.current) return;
-      if (!window.google?.maps?.Map) {
+      if (!mapsLibraryRef.current?.Map) {
         reportMapIssue('[MapPicker] Maps JavaScript API is unavailable after loader completion.', {});
         setError('Google Maps is not available. Please check the Maps API key, billing, or allowed website domain.');
         return;
       }
 
-      const map = new window.google.maps.Map(mapRef.current, {
+      const map = new mapsLibraryRef.current.Map(mapRef.current, {
         center: startLatLng,
         zoom: needsSurat(serviceType, role) ? 14 : 7,
         mapTypeId: 'roadmap',
@@ -660,7 +586,16 @@ function MapPickerModal({ open, title, role, serviceType, initialValue, onClose,
       };
 
       map.addListener('idle', updateSelectionFromCenter);
+      map.addListener('click', (event) => {
+        if (!event.latLng) return;
+        map.panTo(event.latLng);
+      });
       mapInstanceRef.current = map;
+      resizeObserver = new ResizeObserver(() => {
+        window.google?.maps?.event?.trigger(map, 'resize');
+        map.setCenter(map.getCenter() || startLatLng);
+      });
+      resizeObserver.observe(mapRef.current);
       window.setTimeout(() => {
         window.google?.maps?.event?.trigger(map, 'resize');
         map.setCenter(startLatLng);
@@ -702,11 +637,15 @@ function MapPickerModal({ open, title, role, serviceType, initialValue, onClose,
     };
 
     ensureGoogleMapsLoaded({ timeoutMs: 30000 })
-      .then(() => {
-        if (!cancelled) initialise();
+      .then(([maps, geocoding]) => {
+        if (cancelled) return;
+        mapsLibraryRef.current = maps;
+        geocodingLibraryRef.current = geocoding;
+        initialise();
       })
       .catch((error) => {
         if (cancelled) return;
+        console.error('[MapPicker] Maps libraries failed to load:', error);
         reportMapIssue('[MapPicker] Maps JavaScript API did not become ready.', { error: error.message });
         setError('Google Maps is not available. Please check the Maps API key, billing, or allowed website domain.');
       });
@@ -715,8 +654,11 @@ function MapPickerModal({ open, title, role, serviceType, initialValue, onClose,
       cancelled = true;
       geocodeRequestRef.current += 1;
       reverseGeocodeRef.current = null;
+      mapsLibraryRef.current = null;
+      geocodingLibraryRef.current = null;
       if (idleGeocodeTimerRef.current) window.clearTimeout(idleGeocodeTimerRef.current);
       cancelAutoLocate?.();
+      resizeObserver?.disconnect();
       if (mapInstanceRef.current) window.google?.maps?.event?.clearInstanceListeners(mapInstanceRef.current);
       mapInstanceRef.current = null;
     };
@@ -816,13 +758,14 @@ function MapPickerModal({ open, title, role, serviceType, initialValue, onClose,
             />
             {loadingAddress && <Loader2 className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-primary" />}
           </div>
-          <p className={cn('mt-2 flex min-h-5 items-center gap-1 text-xs font-bold text-red-600', !error && 'invisible')}>
-            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-            <span className="min-w-0 truncate">{error || 'Map address ready'}</span>
-          </p>
-          <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <button type="button" onClick={onClose} className="rounded-xl border border-bg-border px-5 py-3 text-sm font-bold text-text-secondary">Cancel</button>
-            <button type="button" onClick={confirm} disabled={!readableAddress || loadingAddress} className="rounded-xl bg-primary px-5 py-3 text-sm font-black text-white shadow-sky disabled:cursor-not-allowed disabled:opacity-50">Confirm this location</button>
+          {error && (
+            <p role="alert" className="mt-2 flex items-center gap-1 text-xs font-bold text-red-600">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              <span className="min-w-0 truncate">{error}</span>
+            </p>
+          )}
+          <div className="mt-2">
+            <button type="button" onClick={confirm} disabled={!selected || !Number.isFinite(selected.lat) || !Number.isFinite(selected.lng) || !readableAddress || !placeForAddress || loadingAddress} className="w-full rounded-xl bg-primary px-5 py-3 text-sm font-black text-white shadow-sky disabled:cursor-not-allowed disabled:opacity-50">Confirm this location</button>
           </div>
         </div>
       </div>
@@ -833,7 +776,13 @@ function MapPickerModal({ open, title, role, serviceType, initialValue, onClose,
 
 function PlacesAddressBlock({ title, icon, role, serviceType, value, onChange, onError, clearError, optional = false, onIntercityHandoff }) {
   const inputRef = useRef(null);
-  const autocompleteRef = useRef(null);
+  const placesApiRef = useRef(null);
+  const mapsApiRef = useRef(null);
+  const coreApiRef = useRef(null);
+  const geocodingApiRef = useRef(null);
+  const sessionTokenRef = useRef(null);
+  const suggestionTimerRef = useRef(null);
+  const suggestionRequestRef = useRef(0);
   const selectedRef = useRef(Boolean(visibleAddress(value) && value?.lat && value?.lng));
   const [inputVal, setInputVal] = useState(visibleAddress(value));
   const [floor, setFloor] = useState(value?.floor ?? 0);
@@ -844,6 +793,9 @@ function PlacesAddressBlock({ title, icon, role, serviceType, value, onChange, o
   const [locating, setLocating] = useState(false);
   const [hasBlurred, setHasBlurred] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
+  const [suggestions, setSuggestions] = useState([]);
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+  const [suggestionError, setSuggestionError] = useState('');
   const autoLocationAskedRef = useRef(false);
 
   useEffect(() => {
@@ -892,12 +844,46 @@ function PlacesAddressBlock({ title, icon, role, serviceType, value, onChange, o
     const lng = place.geometry.location.lng();
     const nextLocation = normalizeLocationPayload({ address, lat, lng, floor, liftAvailable, place });
     setInputVal(address);
+    setSuggestions([]);
+    setSuggestionError('');
     setValidationMsg('');
     setIsSelected(true);
     selectedRef.current = true;
     setHasBlurred(false);
     clearError?.(role);
     onChange(nextLocation);
+  };
+
+  const selectSuggestion = async (suggestion) => {
+    const prediction = suggestion?.placePrediction;
+    if (!prediction) return;
+    setSuggestions([]);
+    setSuggestionsLoading(true);
+    setSuggestionError('');
+    try {
+      const place = prediction.toPlace();
+      await place.fetchFields({ fields: ['formattedAddress', 'location', 'addressComponents'] });
+      const adaptedPlace = {
+        formatted_address: place.formattedAddress || '',
+        geometry: { location: place.location },
+        address_components: (place.addressComponents || []).map((component) => ({
+          long_name: component.longText || '',
+          short_name: component.shortText || '',
+          types: component.types || [],
+        })),
+        types: [],
+      };
+      acceptPlace(adaptedPlace);
+      sessionTokenRef.current = placesApiRef.current?.AutocompleteSessionToken
+        ? new placesApiRef.current.AutocompleteSessionToken()
+        : null;
+    } catch (error) {
+      console.error('[PlacesAddressBlock] Place details request failed:', error);
+      setMapsState('error');
+      setSuggestionError('Could not load that address. Please enter it manually or use the map.');
+    } finally {
+      setSuggestionsLoading(false);
+    }
   };
 
   const acceptMapLocation = ({ address, lat, lng, place }) => {
@@ -925,51 +911,103 @@ function PlacesAddressBlock({ title, icon, role, serviceType, value, onChange, o
     }
     let cancelled = false;
 
-    const initialise = () => {
-      if (cancelled || autocompleteRef.current || !inputRef.current) return;
-      if (!window.google?.maps?.places?.Autocomplete) {
+    const initialise = async () => {
+      if (cancelled || !inputRef.current) return;
+      try {
+        const [maps, core, geocoding, places] = await Promise.all([
+          window.google.maps.importLibrary('maps'),
+          window.google.maps.importLibrary('core'),
+          window.google.maps.importLibrary('geocoding'),
+          window.google.maps.importLibrary('places'),
+        ]);
+        if (cancelled) return;
+        mapsApiRef.current = maps;
+        coreApiRef.current = core;
+        geocodingApiRef.current = geocoding;
+        placesApiRef.current = places;
+        sessionTokenRef.current = new places.AutocompleteSessionToken();
+        setMapsState('ready');
+      } catch (error) {
+        console.error('[PlacesAddressBlock] Places API (New) failed to load:', error);
         setMapsState('error');
-        return;
       }
-
-      const options = {
-        componentRestrictions: { country: 'in' },
-        fields: ['formatted_address', 'geometry', 'address_components'],
-        types: ['geocode'],
-      };
-
-      if (needsSurat(serviceType, role)) {
-        options.bounds = new window.google.maps.LatLngBounds(
-          { lat: SURAT_CENTER.lat - SURAT_RADIUS_LAT_DELTA, lng: SURAT_CENTER.lng - SURAT_RADIUS_LNG_DELTA },
-          { lat: SURAT_CENTER.lat + SURAT_RADIUS_LAT_DELTA, lng: SURAT_CENTER.lng + SURAT_RADIUS_LNG_DELTA }
-        );
-        options.strictBounds = serviceType !== 'local' || role !== 'drop';
-      }
-
-      autocompleteRef.current = new window.google.maps.places.Autocomplete(inputRef.current, options);
-      autocompleteRef.current.addListener('place_changed', () => acceptPlace(autocompleteRef.current.getPlace()));
-      setMapsState('ready');
     };
 
     setMapsState('loading');
     ensureGoogleMapsLoaded({ requirePlaces: true, timeoutMs: 30000 })
       .then(() => {
-        if (!cancelled) initialise();
+        if (!cancelled) void initialise();
       })
       .catch((error) => {
         if (cancelled) return;
+        console.error('[PlacesAddressBlock] Maps libraries failed to load:', error);
         reportMapIssue('[PlacesAddressBlock] Google Places autocomplete did not become ready.', { error: error.message });
         setMapsState('error');
       });
 
     return () => {
       cancelled = true;
-      if (autocompleteRef.current) window.google?.maps?.event?.clearInstanceListeners(autocompleteRef.current);
-      autocompleteRef.current = null;
+      if (suggestionTimerRef.current) window.clearTimeout(suggestionTimerRef.current);
+      suggestionRequestRef.current += 1;
+      placesApiRef.current = null;
+      mapsApiRef.current = null;
+      coreApiRef.current = null;
+      geocodingApiRef.current = null;
+      sessionTokenRef.current = null;
     };
   // Autocomplete must be recreated when the service rules change.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serviceType, role]);
+
+  useEffect(() => {
+    const query = inputVal.trim();
+    const requestId = suggestionRequestRef.current + 1;
+    suggestionRequestRef.current = requestId;
+    if (suggestionTimerRef.current) window.clearTimeout(suggestionTimerRef.current);
+    setSuggestionError('');
+    if (mapsState !== 'ready' || isSelected || query.length < 3 || !placesApiRef.current) {
+      setSuggestions([]);
+      setSuggestionsLoading(false);
+      return undefined;
+    }
+
+    setSuggestions([]);
+    setSuggestionsLoading(true);
+    suggestionTimerRef.current = window.setTimeout(async () => {
+      try {
+        const request = {
+          input: query,
+          includedRegionCodes: ['in'],
+          language: 'en',
+          region: 'in',
+          sessionToken: sessionTokenRef.current,
+        };
+        if (needsSurat(serviceType, role)) {
+          request.locationBias = new coreApiRef.current.LatLngBounds(
+            { lat: SURAT_CENTER.lat - SURAT_RADIUS_LAT_DELTA, lng: SURAT_CENTER.lng - SURAT_RADIUS_LNG_DELTA },
+            { lat: SURAT_CENTER.lat + SURAT_RADIUS_LAT_DELTA, lng: SURAT_CENTER.lng + SURAT_RADIUS_LNG_DELTA }
+          );
+        }
+        const { suggestions: nextSuggestions = [] } = await placesApiRef.current.AutocompleteSuggestion.fetchAutocompleteSuggestions(request);
+        if (requestId === suggestionRequestRef.current) {
+          setSuggestions(nextSuggestions.filter((suggestion) => suggestion.placePrediction));
+        }
+      } catch (error) {
+        if (requestId === suggestionRequestRef.current) {
+          console.error('[PlacesAddressBlock] Autocomplete suggestions request failed:', error);
+          setMapsState('error');
+          setSuggestions([]);
+          setSuggestionError('Address search is temporarily unavailable. Enter the complete address manually or choose from the map.');
+        }
+      } finally {
+        if (requestId === suggestionRequestRef.current) setSuggestionsLoading(false);
+      }
+    }, 300);
+
+    return () => {
+      if (suggestionTimerRef.current) window.clearTimeout(suggestionTimerRef.current);
+    };
+  }, [inputVal, isSelected, mapsState, role, serviceType]);
 
   useEffect(() => {
     const input = inputRef.current;
@@ -1004,7 +1042,7 @@ function PlacesAddressBlock({ title, icon, role, serviceType, value, onChange, o
   }, [floor, liftAvailable]);
 
   const requestCurrentLocation = () => {
-    if (!navigator.geolocation || !window.google?.maps?.Geocoder) {
+    if (!navigator.geolocation || !geocodingApiRef.current?.Geocoder) {
       setInvalid('Google Maps or browser location is not available.');
       return;
     }
@@ -1012,7 +1050,7 @@ function PlacesAddressBlock({ title, icon, role, serviceType, value, onChange, o
     setLocating(true);
     getFreshCurrentPosition(
       ({ coords }) => {
-        const geocoder = new window.google.maps.Geocoder();
+        const geocoder = new geocodingApiRef.current.Geocoder();
         const origin = { lat: coords.latitude, lng: coords.longitude };
         geocoder.geocode({ location: origin, region: 'IN', language: 'en' }, (results, status) => {
           setLocating(false);
@@ -1021,6 +1059,7 @@ function PlacesAddressBlock({ title, icon, role, serviceType, value, onChange, o
             if (readablePlace) acceptPlace({ ...readablePlace, formatted_address: readableAddressFromPlace(readablePlace) });
             else setInvalid('Could not identify a readable address. Please search it manually.');
           } else {
+            console.error('[PlacesAddressBlock] Current-location reverse geocoding failed:', status, { origin });
             setInvalid('Could not identify your current address. Please search it manually.');
           }
         });
@@ -1077,6 +1116,7 @@ function PlacesAddressBlock({ title, icon, role, serviceType, value, onChange, o
             onChange={(event) => {
               const nextValue = isCoordinateAddress(event.target.value) ? '' : event.target.value;
               setInputVal(nextValue);
+              setSuggestionError('');
               if (optional && !nextValue.trim()) {
                 selectedRef.current = false;
                 setIsSelected(false);
@@ -1142,6 +1182,29 @@ function PlacesAddressBlock({ title, icon, role, serviceType, value, onChange, o
             className="booking-input text-sm pr-12 w-full"
             autoComplete="off"
           />
+          {suggestionsLoading && <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-xs font-semibold text-primary">Searching…</span>}
+          {suggestions.length > 0 && (
+            <ul role="listbox" aria-label="Address suggestions" className="absolute inset-x-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-xl border border-bg-border bg-white py-1 shadow-xl">
+              {suggestions.map((suggestion, index) => {
+                const prediction = suggestion.placePrediction;
+                return (
+                  <li key={`${prediction.placeId}-${index}`} role="presentation">
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected="false"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => { void selectSuggestion(suggestion); }}
+                      className="block w-full px-3 py-2.5 text-left text-sm text-text-primary hover:bg-primary-soft"
+                    >
+                      <span className="block font-bold">{prediction.mainText?.text || prediction.text.toString()}</span>
+                      {prediction.secondaryText?.text && <span className="mt-0.5 block text-xs text-text-secondary">{prediction.secondaryText.text}</span>}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           {mapsState === 'loading' && <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 w-4 h-4 animate-spin text-primary" />}
           {mapsState === 'ready' && (
             <button type="button" onClick={requestCurrentLocation} disabled={locating} title="Use current location"
@@ -1154,6 +1217,10 @@ function PlacesAddressBlock({ title, icon, role, serviceType, value, onChange, o
           <p className="booking-location-warning mt-1 flex min-w-0 items-start gap-1 text-xs font-semibold text-amber-700">
             <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> <span className="min-w-0">Maps autocomplete is unavailable. Enter the complete address manually.</span>
           </p>
+        )}
+        {suggestionError && <p role="alert" className="mt-1 text-xs font-semibold text-amber-700">{suggestionError}</p>}
+        {mapsState === 'ready' && !isSelected && inputVal.trim().length >= 3 && !suggestionsLoading && !suggestionError && suggestions.length === 0 && (
+          <p className="mt-1 text-xs font-semibold text-text-secondary">No matching addresses found. Try a more complete address.</p>
         )}
         {validationMsg && mapsState !== 'error' && (hasBlurred || validationMsg !== 'Select the exact address from Google Maps suggestions.') && (
           <p className="booking-location-error mt-1 flex min-w-0 items-start gap-1 text-xs font-semibold text-red-600">

@@ -77,20 +77,24 @@ export default function RootLayout({ children }) {
             with a repeating error image when authentication fails. */}
         {hasUsableGoogleMapsKey && (
           <>
-            <script
+            <Script
+              id="gm-auth-failure"
+              strategy="beforeInteractive"
               dangerouslySetInnerHTML={{
                 __html: `
                   window.gm_authFailure = function () {
-                    window.__tithiGoogleMapsError = new Error('Google Maps authentication failed.');
+                    var error = new Error('Google Maps authentication failed.');
+                    console.error('[Google Maps] Authentication failed:', error);
+                    window.__tithiGoogleMapsError = error;
                     window.dispatchEvent(new Event('tithi:google-maps-error'));
                   };
                 `,
               }}
             />
-            <script
+            <Script
               id="tithi-google-maps-sdk"
-              src={`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(googleMapsKey)}&libraries=places&language=en&loading=async`}
-              async
+              src={`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(googleMapsKey)}&language=en&loading=async&v=weekly`}
+              strategy="beforeInteractive"
             />
           </>
         )}

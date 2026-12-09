@@ -95,33 +95,40 @@ export default function HeroSection() {
             )}
           </p>
 
-          <div className="flex w-full max-w-[270px] flex-wrap justify-center gap-2 sm:max-w-none sm:gap-2.5 lg:justify-start">
-            {trustBadges.map(({ text, icon: Icon }) => (
-              <div key={text} className="flex items-center gap-1 rounded-full border border-bg-border bg-white/90 px-2 py-1.5 text-[10px] font-semibold text-text-secondary shadow-xs dark:border-sky-300/20 dark:bg-sky-400/10 dark:text-text-primary sm:gap-1.5 sm:px-3 sm:text-sm">
-                <Icon className="h-3.5 w-3.5 text-primary" />
-                {text}
-              </div>
-            ))}
-          </div>
+         <div className=" pt-5 flex w-full flex-nowrap items-center justify-center gap-2 sm:justify-start sm:gap-5">
+  {trustBadges.map(({ text, icon: Icon }) => (
+    <div
+      key={text}
+      className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11px] font-semibold text-text-secondary sm:text-sm"
+    >
+      <Icon className="h-3.5 w-3.5 shrink-0 text-primary" />
+      {text}
+    </div>
+  ))}
+</div>
 
-          <div className="flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row">
+          <div className=" py-5 flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row">
             <Link href="/book/local-shifting" className="w-full sm:w-auto">
-              <button className="btn-orange flex w-full items-center justify-center gap-2 rounded-2xl px-7 py-3.5 text-base font-bold tracking-wide sm:w-auto lg:px-8">
+              <button className="btn-orange flex w-full items-center justify-center gap-2 rounded-2xl px-7 py-3.5 text-lg font-bold  tracking-wide sm:w-auto lg:px-8">
                 {t.btnQuote || 'Get Free Quote'}
                 <ArrowRight className="h-5 w-5" />
               </button>
             </Link>
             <Link href="/my-bookings" className="w-full sm:w-auto">
-              <button className="w-full rounded-2xl border-2 border-primary/40 bg-white/90 px-7 py-3.5 text-base font-bold text-text-primary shadow-xs transition-all hover:border-primary/70 hover:text-primary dark:bg-sky-400/10 dark:text-white sm:w-auto lg:px-8">
+              <button className="w-full rounded-2xl border-2 border-primary/40 bg-white/90 px-7 py-3.5 text-base font-bold text-sky-600 shadow-xs transition-all hover:border-primary/70 hover:text-primary dark:bg-sky-400/10 dark:text-white sm:w-auto lg:px-8">
                 {t.btnTrack || 'Track My Booking'}
               </button>
             </Link>
           </div>
+          
+           
+
+
 
           <div className="grid w-full max-w-[520px] grid-cols-2 gap-2 border-t border-bg-border pt-3 sm:gap-3 lg:max-w-[500px] lg:grid-cols-4 lg:gap-2 lg:pt-2">
             {stats.map((stat) => (
               <div key={stat.label} className="group flex h-[82px] min-w-0 flex-col justify-center rounded-2xl bg-white/80 px-3 py-3 text-left ring-1 ring-sky-100/80 dark:bg-sky-400/10 dark:ring-sky-300/20 sm:h-[96px] sm:px-4 lg:h-[86px] lg:px-3">
-                <span className="mb-2 block w-full text-center text-[9px] font-black uppercase leading-tight tracking-wide text-text-tertiary sm:text-[10px] lg:text-[9px]">
+                <span className="mb-2 block w-full text-center text-[13px] font-black font-bold uppercase leading-tight tracking-wide text-text-tertiary sm:text-[10px] lg:text-[9px]">
                   {stat.label}
                 </span>
                 <div className="flex min-w-0 items-center justify-center gap-2">

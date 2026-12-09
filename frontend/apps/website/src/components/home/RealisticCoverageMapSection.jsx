@@ -162,23 +162,31 @@ function buildCoverage(testimonials) {
 }
 
 function useGoogleMapsReady() {
-  const [ready, setReady] = useState(false);
+  const [mapsLibrary, setMapsLibrary] = useState(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const check = () => {
-      if (window.google?.maps?.Map) {
-        setReady(true);
+      if (window.google?.maps?.importLibrary) {
+        Promise.all([
+          window.google.maps.importLibrary('maps'),
+          window.google.maps.importLibrary('marker'),
+          window.google.maps.importLibrary('core'),
+        ])
+          .then(([maps, marker, core]) => setMapsLibrary({ maps, marker, core }))
+          .catch((error) => console.error('[CoverageMap] Maps library failed to load:', error));
         return true;
       }
       return false;
     };
     if (check()) return undefined;
-    const timer = window.setInterval(check, 250);
+    const timer = window.setInterval(() => {
+      if (check()) window.clearInterval(timer);
+    }, 250);
     return () => window.clearInterval(timer);
   }, []);
 
-  return ready;
+  return mapsLibrary;
 }
 
 function closePath(points) {
@@ -301,9 +309,9 @@ export default function RealisticCoverageMapSection() {
   };
 
   useEffect(() => {
-    if (!mapsReady || !mapRef.current || !window.google?.maps?.Map) return;
+    if (!mapsReady || !mapRef.current || !mapsReady.maps.Map) return;
 
-    const googleMaps = window.google.maps;
+    const googleMaps = { ...mapsReady.maps, ...mapsReady.marker, ...mapsReady.core };
     const positionCard = (node) => {
       if (!node?.testimonials?.length || !mapRef.current || !projectionOverlayRef.current?.getProjection()) return;
       const projection = projectionOverlayRef.current.getProjection();

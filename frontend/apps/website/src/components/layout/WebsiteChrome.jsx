@@ -4,11 +4,17 @@ import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import SiteStructuredData from '@/components/layout/SiteStructuredData';
 import { usePathname } from 'next/navigation';
+import { useEffect, useState } from 'react';
 
 export default function WebsiteChrome({ children }) {
   const pathname = usePathname();
-  const isBookingPage = pathname.startsWith('/book/');
-  const isFeedbackPage = pathname === '/feedback' || pathname.startsWith('/feedback/');
+  const [mounted, setMounted] = useState(false);
+  const routePathname = mounted ? pathname : '';
+
+  useEffect(() => setMounted(true), []);
+
+  const isBookingPage = routePathname.startsWith('/book/');
+  const isFeedbackPage = routePathname === '/feedback' || routePathname.startsWith('/feedback/');
 
   return (
     <>

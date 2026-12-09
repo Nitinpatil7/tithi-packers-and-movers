@@ -25,8 +25,6 @@ export default function ServicesSection() {
     {
       id: 'local',
       title: 'Local Shifting',
-      eyebrow: 'Within Your City',
-      description: 'Fast • Safe • Hassle-Free',
       image: SERVICE_IMAGES.local,
       path: '/book/local-shifting',
       labelKey: 'local_shifting',
@@ -34,8 +32,6 @@ export default function ServicesSection() {
     {
       id: 'intercity',
       title: 'Intercity Moving',
-      eyebrow: 'Across India',
-      description: 'Your Belongings, Our Care',
       image: SERVICE_IMAGES.intercity,
       path: '/book/intercity-moving',
       labelKey: 'intercity_moving',
@@ -43,8 +39,6 @@ export default function ServicesSection() {
     {
       id: 'labour',
       title: 'Labour & Vehicle',
-      eyebrow: 'On Demand',
-      description: 'Skilled People • Modern Vehicles',
       image: SERVICE_IMAGES.labour,
       path: '/book/labour-service',
       labelKey: 'porter_labour_service',
@@ -133,44 +127,140 @@ export default function ServicesSection() {
 
         .services-truck-wrap::before {
           left: 0;
-          background: linear-gradient(90deg, #effaff 0%, rgba(239, 250, 255, 0.78) 48%, rgba(239, 250, 255, 0) 100%);
-        }
+          background: linear-gradient(90deg, #effaff 0%, rgba(239, 250, 255, 0.78) 48
+.services-truck-wrap {
+  position: relative;
+  isolation: isolate;
+}
 
-        .services-truck-wrap::after {
-          right: 0;
-          background: linear-gradient(270deg, #dff5ff 0%, rgba(223, 245, 255, 0.74) 48%, rgba(223, 245, 255, 0) 100%);
-        }
+.services-truck-wrap::before,
+.services-truck-wrap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
 
-        .services-truck-wrap::after {
-          top: -6%;
-          bottom: -10%;
-        }
+/* Left + Top + Bottom subtle fade */
+.services-truck-wrap::before {
+  background:
+    linear-gradient(
+      90deg,
+      #effaff 0%,
+      rgba(239, 250, 255, 0.45) 4%,
+      transparent 11%
+    ),
+    linear-gradient(
+      180deg,
+      #effaff 0%,
+      rgba(239, 250, 255, 0.3) 3%,
+      transparent 10%
+    ),
+    linear-gradient(
+      0deg,
+      #effaff 0%,
+      rgba(239, 250, 255, 0.3) 3%,
+      transparent 10%
+    );
+}
 
-        :global(.dark) .services-truck-wrap::before {
-          background: linear-gradient(90deg, #06101d 0%, rgba(6, 16, 29, 0.78) 48%, rgba(6, 16, 29, 0) 100%);
-        }
+/* Right subtle fade */
+.services-truck-wrap::after {
+  background: linear-gradient(
+    270deg,
+    #dff5ff 0%,
+    rgba(223, 245, 255, 0.4) 4%,
+    transparent 12%
+  );
+}
 
-        :global(.dark) .services-truck-wrap::after {
-          background: linear-gradient(270deg, #082c43 0%, rgba(8, 44, 67, 0.68) 46%, rgba(8, 44, 67, 0) 100%);
-        }
+/* Truck image positioning */
+:global(.services-truck-image) {
+  transform: translateX(-9%);
+  position: relative;
+  z-index: 1;
+}
 
-        @media (min-width: 640px) {
-          .services-truck-wrap::before,
-          .services-truck-wrap::after {
-            width: 16%;
-          }
-        }
+/* Dark Mode */
+:global(.dark) .services-truck-wrap::before {
+  background:
+    linear-gradient(
+      90deg,
+      #06101d 0%,
+      rgba(6, 16, 29, 0.45) 4%,
+      transparent 11%
+    ),
+    linear-gradient(
+      180deg,
+      #06101d 0%,
+      rgba(6, 16, 29, 0.3) 3%,
+      transparent 10%
+    ),
+    linear-gradient(
+      0deg,
+      #06101d 0%,
+      rgba(6, 16, 29, 0.3) 3%,
+      transparent 10%
+    );
+}
 
-        @media (min-width: 1024px) {
-          .services-truck-wrap::before {
-            width: 30%;
-          }
+:global(.dark) .services-truck-wrap::after {
+  background: linear-gradient(
+    270deg,
+    #082c43 0%,
+    rgba(8, 44, 67, 0.4) 4%,
+    transparent 11%
+  );
+}
 
-          .services-truck-wrap::after {
-            width: 20%;
-            background: linear-gradient(270deg, #dff5ff 0%, rgba(223, 245, 255, 0.9) 34%, rgba(223, 245, 255, 0) 100%);
-          }
-        }
+/* Responsive */
+@media (min-width: 640px) {
+  .services-truck-wrap::before,
+  .services-truck-wrap::after {
+    background-size: auto;
+  }
+
+  :global(.services-truck-image) {
+    transform: translateX(-2%);
+  }
+}
+
+@media (min-width: 1024px) {
+  .services-truck-wrap::before {
+    background:
+      linear-gradient(
+        90deg,
+        #effaff 0%,
+        rgba(239, 250, 255, 0.5) 6%,
+        transparent 15%
+      ),
+      linear-gradient(
+        180deg,
+        #effaff 0%,
+        transparent 9%
+      ),
+      linear-gradient(
+        0deg,
+        #effaff 0%,
+        transparent 9%
+      );
+  }
+
+  .services-truck-wrap::after {
+    background: linear-gradient(
+      270deg,
+      #dff5ff 0%,
+      rgba(223, 245, 255, 0.45) 5%,
+      transparent 15%
+    );
+  }
+
+  :global(.services-truck-image) {
+    transform: translateX(-4%);
+  }
+}
+
       `}</style>
     </section>
   );
@@ -190,7 +280,7 @@ function ServiceCard({ service, title }) {
         <span className="service-image-frame block w-full overflow-hidden rounded-t-lg bg-white p-1 dark:bg-bg-white lg:h-40 xl:h-44">
           <Image
             src={service.image}
-            alt=""
+            alt="Tithi Packers and Movers in Surat"
             width={240}
             height={240}
             loading="lazy"
@@ -199,18 +289,16 @@ function ServiceCard({ service, title }) {
           />
         </span>
 
-        <span className="flex flex-1 flex-col items-center px-1.5 pb-3 pt-2 sm:px-3 sm:pb-5 sm:pt-3 lg:px-4 lg:pb-4">
-          <span className="service-card-title flex min-h-[2.5em] max-w-full flex-wrap items-center justify-center gap-x-1 text-[10px] font-black uppercase leading-tight sm:text-xs md:text-sm lg:text-base">
+        <span className="flex flex-1 flex-col items-center gap-3 px-1.5 pb-3 pt-2 sm:px-3 sm:pb-5 sm:pt-3 lg:px-4 lg:pb-4">
+        
+          <span className="service-card-title flex min-h-[2.5em] max-w-full flex-wrap items-center justify-center gap-x-1 text-[15px] font-black uppercase leading-tight sm:text-xs md:text-sm lg:text-base">
             <span className="text-primary">{blueTitle}</span>{' '}
             <span className="text-orange-500">{orangeTitle}</span>
           </span>
 
-          <span className="mt-1 block min-h-[42px] text-[9px] font-bold leading-4 text-text-secondary dark:text-text-primary sm:min-h-[52px] sm:text-xs sm:leading-6 md:text-sm lg:min-h-[44px]">
-            <span className="block">{service.eyebrow}</span>
-            <span className="block font-medium">{service.description}</span>
-          </span>
+         
 
-          <span className="service-book-now mt-auto inline-flex items-center justify-center gap-1 rounded-full bg-orange-500 px-2 py-1.5 text-[8px] font-black uppercase tracking-wide text-white shadow-[0_6px_14px_rgba(249,115,22,.24)] transition-colors duration-200 hover:bg-orange-600 sm:gap-2 sm:px-6 sm:py-2.5 sm:text-sm">
+          <span className="service-book-now mt-auto inline-flex items-center justify-center gap-1 rounded-full bg-orange-500 px-3 py-3 text-[10px] font-black uppercase tracking-wide text-white shadow-[0_6px_14px_rgba(249,115,22,.24)] transition-colors duration-200 hover:bg-orange-600 sm:gap-2 sm:px-6 sm:py-2.5 sm:text-sm">
             Book Now
             <ArrowRight className="h-3 w-3 sm:h-4 sm:w-4" />
           </span>

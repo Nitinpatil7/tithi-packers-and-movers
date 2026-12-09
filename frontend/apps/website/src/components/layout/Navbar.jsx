@@ -14,12 +14,14 @@ import { resolveSiteLogoUrl } from '@tithi/utils/siteAssets';
 import { useSiteSetting } from '@tithi/hooks/useSiteSetting';
 
 export default function Navbar({ minimal = false }) {
+  const [mounted, setMounted] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [logoFailed, setLogoFailed] = useState(false);
 
   const pathname = usePathname();
+  const routePathname = mounted ? pathname : '';
   const language = 'en';
   const { theme, setTheme } = useThemeStore();
   const { data: site = {} } = useSiteSetting();
@@ -29,8 +31,10 @@ export default function Navbar({ minimal = false }) {
   const phone = site.phone || '';
 
   useEffect(() => {
+    setMounted(true);
     const handleScroll = () => setScrolled(window.scrollY > 60);
     window.addEventListener('scroll', handleScroll, { passive: true });
+    handleScroll();
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
@@ -59,8 +63,8 @@ export default function Navbar({ minimal = false }) {
     { name: serviceLabels.porter_labour_service || t.labourService || 'Labour & Vehicle', path: '/book/labour-service', color: '#38BDF8', desc: t.labourServiceDesc || 'Labour with optional vehicle' },
   ];
 
-  const isBookingPage = pathname.startsWith('/book/');
-  const isAdminPage = pathname.startsWith('/admin');
+  const isBookingPage = routePathname.startsWith('/book/');
+  const isAdminPage = routePathname.startsWith('/admin');
   if (isAdminPage) return null;
 
   return (
@@ -99,11 +103,11 @@ export default function Navbar({ minimal = false }) {
               href="/"
               className={cn(
                 "text-sm font-semibold transition-colors relative group py-1",
-                pathname === '/' ? "text-primary" : "text-text-secondary hover:text-text-primary"
+                routePathname === '/' ? "text-primary" : "text-text-secondary hover:text-text-primary"
               )}
             >
               Home
-              {pathname === '/' && (
+              {routePathname === '/' && (
                 <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-full" />
               )}
             </Link>
@@ -164,11 +168,11 @@ export default function Navbar({ minimal = false }) {
                 href={link.path}
                 className={cn(
                   "text-sm font-semibold transition-colors relative py-1",
-                  pathname === link.path ? "text-primary" : "text-text-secondary hover:text-text-primary"
+                  routePathname === link.path ? "text-primary" : "text-text-secondary hover:text-text-primary"
                 )}
               >
                 {link.name}
-                {pathname === link.path && (
+                {routePathname === link.path && (
                   <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-full" />
                 )}
               </Link>

@@ -122,55 +122,163 @@ export default function SimpleFeedbackPage() {
   const [mapsReady, setMapsReady] = useState(false);
   const locationInputRef = useRef(null);
   const autoLocatedRef = useRef(false);
+  const placesApiRef = useRef(null);
+  const mapsApiRef = useRef(null);
+  const coreApiRef = useRef(null);
+  const geocodingApiRef = useRef(null);
+  const sessionTokenRef = useRef(null);
+  const suggestionTimerRef = useRef(null);
+  const suggestionRequestRef = useRef(0);
+  const [suggestions, setSuggestions] = useState([]);
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+  const [suggestionError, setSuggestionError] = useState('');
+  const [locationSelected, setLocationSelected] = useState(false);
 
   useEffect(() => {
-    let autocomplete = null;
     let timer = null;
     let attempts = 0;
-    const attachAutocomplete = () => {
+    let cancelled = false;
+    const loadPlaces = async () => {
       attempts += 1;
-      if (!locationInputRef.current || !window.google?.maps?.places?.Autocomplete) {
-        if (attempts < 40) timer = window.setTimeout(attachAutocomplete, 250);
+      if (!window.google?.maps?.importLibrary) {
+        if (attempts < 80) timer = window.setTimeout(loadPlaces, 250);
+        else console.error('[Feedback] Maps JavaScript API did not become available.');
         return;
       }
-      setMapsReady(true);
-      autocomplete = new window.google.maps.places.Autocomplete(locationInputRef.current, {
-        componentRestrictions: { country: 'IN' },
-        fields: ['formatted_address', 'name'],
-        types: ['geocode'],
-      });
-      autocomplete.addListener('place_changed', () => {
-        const location = formatHumanAddress(autocomplete.getPlace());
-        if (location) setForm((current) => ({ ...current, location }));
-      });
+      try {
+        const [maps, core, places, geocoding] = await Promise.all([
+          window.google.maps.importLibrary('maps'),
+          window.google.maps.importLibrary('core'),
+          window.google.maps.importLibrary('places'),
+          window.google.maps.importLibrary('geocoding'),
+        ]);
+        if (cancelled) return;
+        mapsApiRef.current = maps;
+        coreApiRef.current = core;
+        geocodingApiRef.current = geocoding;
+        placesApiRef.current = places;
+        sessionTokenRef.current = new places.AutocompleteSessionToken();
+        setMapsReady(true);
+      } catch (error) {
+        console.error('[Feedback] Maps Places/Geocoding library failed to load:', error);
+      }
     };
-    attachAutocomplete();
+    void loadPlaces();
     return () => {
+      cancelled = true;
       if (timer) window.clearTimeout(timer);
-      if (autocomplete) window.google?.maps?.event?.clearInstanceListeners(autocomplete);
+      if (suggestionTimerRef.current) window.clearTimeout(suggestionTimerRef.current);
+      suggestionRequestRef.current += 1;
+      placesApiRef.current = null;
+      mapsApiRef.current = null;
+      coreApiRef.current = null;
+      geocodingApiRef.current = null;
+      sessionTokenRef.current = null;
     };
   }, []);
 
+  useEffect(() => {
+    const input = form.location.trim();
+    const requestId = suggestionRequestRef.current + 1;
+    suggestionRequestRef.current = requestId;
+    if (suggestionTimerRef.current) window.clearTimeout(suggestionTimerRef.current);
+    setSuggestionError('');
+    if (!mapsReady || locationSelected || input.length < 3 || !placesApiRef.current) {
+      setSuggestions([]);
+      setSuggestionsLoading(false);
+      return undefined;
+    }
+
+    setSuggestions([]);
+    setSuggestionsLoading(true);
+    suggestionTimerRef.current = window.setTimeout(async () => {
+      try {
+        const { suggestions: results = [] } = await placesApiRef.current.AutocompleteSuggestion.fetchAutocompleteSuggestions({
+          input,
+          includedRegionCodes: ['in'],
+          language: 'en',
+          region: 'in',
+          locationBias: new coreApiRef.current.LatLngBounds(
+            { lat: 21.1702 - 50 / 111, lng: 72.8311 - 50 / (111 * Math.cos((21.1702 * Math.PI) / 180)) },
+            { lat: 21.1702 + 50 / 111, lng: 72.8311 + 50 / (111 * Math.cos((21.1702 * Math.PI) / 180)) }
+          ),
+          sessionToken: sessionTokenRef.current,
+        });
+        if (requestId === suggestionRequestRef.current) {
+          setSuggestions(results.filter((suggestion) => suggestion.placePrediction));
+        }
+      } catch (error) {
+        if (requestId === suggestionRequestRef.current) {
+          console.error('[Feedback] Places Autocomplete (New) request failed:', error);
+          setSuggestions([]);
+          setSuggestionError('Address search is temporarily unavailable. You can still use current location.');
+        }
+      } finally {
+        if (requestId === suggestionRequestRef.current) setSuggestionsLoading(false);
+      }
+    }, 300);
+
+    return () => {
+      if (suggestionTimerRef.current) window.clearTimeout(suggestionTimerRef.current);
+    };
+  }, [form.location, locationSelected, mapsReady]);
+
+  const selectLocationSuggestion = async (suggestion) => {
+    const prediction = suggestion?.placePrediction;
+    if (!prediction) return;
+    setSuggestions([]);
+    setSuggestionsLoading(true);
+    try {
+      const place = prediction.toPlace();
+      await place.fetchFields({ fields: ['formattedAddress', 'location', 'addressComponents'] });
+      const adaptedPlace = {
+        formatted_address: place.formattedAddress || '',
+        geometry: { location: place.location },
+        address_components: (place.addressComponents || []).map((entry) => ({
+          long_name: entry.longText || '',
+          short_name: entry.shortText || '',
+          types: entry.types || [],
+        })),
+        types: [],
+      };
+      const location = formatHumanAddress(adaptedPlace);
+      if (!location) throw new Error('Google returned no readable address.');
+      setForm((current) => ({ ...current, location }));
+      setLocationSelected(true);
+      sessionTokenRef.current = placesApiRef.current?.AutocompleteSessionToken
+        ? new placesApiRef.current.AutocompleteSessionToken()
+        : null;
+      setSuggestionError('');
+    } catch (error) {
+      console.error('[Feedback] Place details request failed:', error);
+      setSuggestionError('Could not load that address. Please try another suggestion.');
+    } finally {
+      setSuggestionsLoading(false);
+    }
+  };
+
   const fetchCurrentLocation = useCallback((silent = false) => {
     if (!navigator.geolocation) return toast.error('Location is not available in this browser.');
-    if (!window.google?.maps?.Geocoder) {
+    if (!geocodingApiRef.current?.Geocoder) {
       if (!silent) toast.error('Maps are still loading. Please type your location or try again.');
       return;
     }
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
-        const geocoder = new window.google.maps.Geocoder();
+        const geocoder = new geocodingApiRef.current.Geocoder();
         const origin = { lat: coords.latitude, lng: coords.longitude };
         geocoder.geocode({ location: origin, region: 'IN', language: 'en' }, (results, status) => {
           setLocating(false);
           const place = status === 'OK' ? chooseHumanAddressPlace(results, origin) : null;
           const location = formatHumanAddress(place);
           if (!location) {
+            if (status !== 'OK') console.error('[Feedback] Current-location reverse geocoding failed:', status, { origin });
             if (!silent) toast.error('Could not detect a proper street address. Please search it manually.');
             return;
           }
           setForm((current) => ({ ...current, location }));
+          setLocationSelected(true);
         });
       },
       () => {
@@ -253,11 +361,31 @@ export default function SimpleFeedbackPage() {
             </Field>
             <Field label="Location *">
               <div className="flex gap-2">
-                <input ref={locationInputRef} value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })} required className="booking-input min-w-0 flex-1" placeholder="Search or use current location" />
+                <div className="relative min-w-0 flex-1">
+                  <input ref={locationInputRef} value={form.location} onChange={(event) => { setForm((current) => ({ ...current, location: event.target.value })); setLocationSelected(false); setSuggestionError(''); }} required className="booking-input min-w-0 w-full" placeholder="Search or use current location" autoComplete="off" />
+                  {suggestionsLoading && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-primary">Searching…</span>}
+                  {suggestions.length > 0 && (
+                    <ul role="listbox" aria-label="Address suggestions" className="absolute inset-x-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-xl border border-bg-border bg-white py-1 shadow-xl">
+                      {suggestions.map((suggestion, index) => {
+                        const prediction = suggestion.placePrediction;
+                        return (
+                          <li key={`${prediction.placeId}-${index}`} role="presentation">
+                            <button type="button" role="option" aria-selected="false" onMouseDown={(event) => event.preventDefault()} onClick={() => { void selectLocationSuggestion(suggestion); }} className="block w-full px-3 py-2.5 text-left text-sm text-text-primary hover:bg-primary-soft">
+                              <span className="block font-bold">{prediction.mainText?.text || prediction.text.toString()}</span>
+                              {prediction.secondaryText?.text && <span className="mt-0.5 block text-xs text-text-secondary">{prediction.secondaryText.text}</span>}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
                 <button type="button" onClick={fetchCurrentLocation} disabled={locating} className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-sky-100 bg-sky-50 text-primary disabled:opacity-60" aria-label="Use current location">
                   {locating ? <Spinner size="sm" /> : <LocateFixed className="h-4 w-4" />}
                 </button>
               </div>
+              {suggestionError && <p role="alert" className="mt-1 text-xs font-semibold text-amber-700">{suggestionError}</p>}
+              {mapsReady && !locationSelected && form.location.trim().length >= 3 && !suggestionsLoading && !suggestionError && suggestions.length === 0 && <p className="mt-1 text-xs font-semibold text-text-secondary">No matching addresses found.</p>}
             </Field>
           </div>
 

@@ -2,6 +2,7 @@
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import React from 'react';
 import localFont from 'next/font/local';
+import Script from 'next/script';
 import { Analytics } from '@vercel/analytics/next';
 import Providers from '@tithi/components/layout/Providers';
 import '@tithi/styles/globals.css';
@@ -54,9 +55,10 @@ export default function RootLayout({ children }) {
         {/* Never load Google with a placeholder key: its SDK corrupts inputs
             with a repeating error image when authentication fails. */}
         {hasUsableGoogleMapsKey && (
-          <script
-            src={`https://maps.googleapis.com/maps/api/js?key=${googleMapsKey}&libraries=places&language=en&loading=async`}
-            async
+          <Script
+            id="tithi-google-maps-sdk"
+            src={`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(googleMapsKey)}&language=en&loading=async&v=weekly`}
+            strategy="beforeInteractive"
           />
         )}
       </head>
