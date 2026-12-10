@@ -291,14 +291,14 @@ function ServiceCard({ service, title }) {
 
         <span className="flex flex-1 flex-col items-center gap-3 px-1.5 pb-3 pt-2 sm:px-3 sm:pb-5 sm:pt-3 lg:px-4 lg:pb-4">
         
-          <span className="service-card-title flex min-h-[2.5em] max-w-full flex-wrap items-center justify-center gap-x-1 text-[15px] font-black uppercase leading-tight sm:text-xs md:text-sm lg:text-base">
+          <span className="service-card-title flex min-h-[2.5em] max-w-full flex-wrap items-center justify-center gap-x-1 text-[13px] font-black uppercase leading-tight sm:text-xs md:text-sm lg:text-base">
             <span className="text-primary">{blueTitle}</span>{' '}
             <span className="text-orange-500">{orangeTitle}</span>
           </span>
 
          
 
-          <span className="service-book-now mt-auto inline-flex items-center justify-center gap-1 rounded-full bg-orange-500 px-3 py-3 text-[10px] font-black uppercase tracking-wide text-white shadow-[0_6px_14px_rgba(249,115,22,.24)] transition-colors duration-200 hover:bg-orange-600 sm:gap-2 sm:px-6 sm:py-2.5 sm:text-sm">
+          <span className="service-book-now mt-auto inline-flex items-center justify-center gap-1 rounded-full bg-orange-500 px-2 py-2 text-[10px] font-black uppercase tracking-wide text-white shadow-[0_6px_14px_rgba(249,115,22,.24)] transition-colors duration-200 hover:bg-orange-600 sm:gap-2 sm:px-6 sm:py-2.5 sm:text-sm">
             Book Now
             <ArrowRight className="h-3 w-3 sm:h-4 sm:w-4" />
           </span>
