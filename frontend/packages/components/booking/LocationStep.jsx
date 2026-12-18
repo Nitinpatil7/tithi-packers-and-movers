@@ -780,6 +780,8 @@ function PlacesAddressBlock({ title, icon, role, serviceType, value, onChange, o
   const mapsApiRef = useRef(null);
   const coreApiRef = useRef(null);
   const geocodingApiRef = useRef(null);
+  const mountedRef = useRef(false);
+  const cancelLocationRef = useRef(null);
   const sessionTokenRef = useRef(null);
   const suggestionTimerRef = useRef(null);
   const suggestionRequestRef = useRef(0);
@@ -797,6 +799,14 @@ function PlacesAddressBlock({ title, icon, role, serviceType, value, onChange, o
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [suggestionError, setSuggestionError] = useState('');
   const autoLocationAskedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      cancelLocationRef.current?.();
+    };
+  }, []);
 
   useEffect(() => {
     const readable = visibleAddress(value);
@@ -928,6 +938,7 @@ function PlacesAddressBlock({ title, icon, role, serviceType, value, onChange, o
         sessionTokenRef.current = new places.AutocompleteSessionToken();
         setMapsState('ready');
       } catch (error) {
+        if (cancelled) return;
         console.error('[PlacesAddressBlock] Places API (New) failed to load:', error);
         setMapsState('error');
       }
@@ -1042,29 +1053,46 @@ function PlacesAddressBlock({ title, icon, role, serviceType, value, onChange, o
   }, [floor, liftAvailable]);
 
   const requestCurrentLocation = () => {
-    if (!navigator.geolocation || !geocodingApiRef.current?.Geocoder) {
-      setInvalid('Google Maps or browser location is not available.');
+    if (!navigator.geolocation) {
+      setInvalid('Browser location is not available. Please search the address manually.');
       return;
     }
 
+    cancelLocationRef.current?.();
     setLocating(true);
-    getFreshCurrentPosition(
-      ({ coords }) => {
-        const geocoder = new geocodingApiRef.current.Geocoder();
-        const origin = { lat: coords.latitude, lng: coords.longitude };
-        geocoder.geocode({ location: origin, region: 'IN', language: 'en' }, (results, status) => {
-          setLocating(false);
-          if (status === 'OK' && results?.[0]) {
-            const readablePlace = chooseReadablePlace(results, origin);
-            if (readablePlace) acceptPlace({ ...readablePlace, formatted_address: readableAddressFromPlace(readablePlace) });
-            else setInvalid('Could not identify a readable address. Please search it manually.');
-          } else {
-            console.error('[PlacesAddressBlock] Current-location reverse geocoding failed:', status, { origin });
-            setInvalid('Could not identify your current address. Please search it manually.');
+    cancelLocationRef.current = getFreshCurrentPosition(
+      async ({ coords }) => {
+        try {
+          if (!geocodingApiRef.current?.Geocoder) {
+            const [, geocoding] = await ensureGoogleMapsLoaded({ timeoutMs: 30000 });
+            if (!mountedRef.current) return;
+            geocodingApiRef.current = geocoding;
           }
-        });
+          if (!mountedRef.current) return;
+          if (!geocodingApiRef.current?.Geocoder) throw new Error('Geocoder unavailable');
+          const geocoder = new geocodingApiRef.current.Geocoder();
+          const origin = { lat: coords.latitude, lng: coords.longitude };
+          geocoder.geocode({ location: origin, region: 'IN', language: 'en' }, (results, status) => {
+            if (!mountedRef.current) return;
+            setLocating(false);
+            if (status === 'OK' && results?.[0]) {
+              const readablePlace = chooseReadablePlace(results, origin);
+              if (readablePlace) acceptPlace({ ...readablePlace, formatted_address: readableAddressFromPlace(readablePlace) });
+              else setInvalid('Could not identify a readable address. Please search it manually.');
+            } else {
+              console.error('[PlacesAddressBlock] Current-location reverse geocoding failed:', status, { origin });
+              setInvalid('Could not identify your current address. Please search it manually.');
+            }
+          });
+        } catch (error) {
+          if (!mountedRef.current) return;
+          console.error('[PlacesAddressBlock] Location service failed:', error);
+          setLocating(false);
+          setInvalid('Location service load nahi hui. Address manually select karo.');
+        }
       },
       () => {
+        if (!mountedRef.current) return;
         setLocating(false);
         setInvalid('Location permission was denied. Please allow it or search manually.');
       },

@@ -12,6 +12,7 @@ import { PAGE_TRANSLATIONS } from '@/data/translations';
 import { cn } from '@tithi/utils/utils';
 import { resolveSiteLogoUrl } from '@tithi/utils/siteAssets';
 import { useSiteSetting } from '@tithi/hooks/useSiteSetting';
+import { useBookingStore } from '@tithi/store/bookingStore';
 
 export default function Navbar({ minimal = false }) {
   const [mounted, setMounted] = useState(false);
@@ -22,6 +23,7 @@ export default function Navbar({ minimal = false }) {
 
   const pathname = usePathname();
   const routePathname = mounted ? pathname : '';
+  const currentStep = useBookingStore((state) => state.currentStep);
   const language = 'en';
   const { theme, setTheme } = useThemeStore();
   const { data: site = {} } = useSiteSetting();
@@ -64,6 +66,7 @@ export default function Navbar({ minimal = false }) {
   ];
 
   const isBookingPage = routePathname.startsWith('/book/');
+  const bookingComplete = currentStep >= (routePathname === '/book/labour-service' ? 7 : 6);
   const isAdminPage = routePathname.startsWith('/admin');
   if (isAdminPage) return null;
 
@@ -72,6 +75,7 @@ export default function Navbar({ minimal = false }) {
       className={cn(
         'navbar-shell top-0 z-40 w-full backdrop-blur-lg transition-all duration-400',
         isBookingPage ? 'relative sm:fixed sm:left-0 sm:right-0' : 'fixed left-0 right-0',
+        isBookingPage && !bookingComplete && 'max-sm:hidden',
         scrolled
           ? 'border-b border-bg-border/50 bg-bg-page/65 py-2.5 sm:py-2'
           : 'border-b border-transparent bg-bg-page/20 py-3.5 sm:py-3'

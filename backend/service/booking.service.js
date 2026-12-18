@@ -504,7 +504,15 @@ const confirmBooking = async (bookingid, token, payload) => {
     changedby: "Customer",
   });
   await booking.save();
-  await inAppNotificationService.createNewBookingNotification(booking);
+  try {
+    await inAppNotificationService.createNewBookingNotification(booking);
+  } catch (error) {
+    logger.error("New booking in-app notification failed", {
+      bookingid: booking.bookingid,
+      error: error.message,
+      stack: error.stack,
+    });
+  }
   try {
     await emailNotificationService.sendBookingConfirmationEmail(booking, {
       source: payload.source === "admin" ? "admin" : "website",

@@ -60,8 +60,8 @@ export default function ServicesSection() {
         <div
           className="order-1 mx-auto flex max-w-4xl flex-col items-center gap-3 text-center"
         >
-          <span className="section-label text-[13px]">
-            <Truck className="h-3.5 w-3.5" />
+           <span className="section-label text-[13px]">
+              <Truck className="h-3.5 w-3.5" />
             Our Services
           </span>
           <h2 className="text-display-md font-black leading-[1.08] text-text-primary md:text-display-lg">

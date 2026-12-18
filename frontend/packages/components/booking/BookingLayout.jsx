@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import Link from 'next/link';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ChevronLeft, CheckCircle, Truck } from 'lucide-react';
 import { cn } from '@utils/utils';
@@ -54,10 +55,15 @@ export default function BookingLayout({ title, steps = [], currentStep = 0, onBa
   }, [currentStep, prefersReducedMotion]);
 
   return (
-    <div className="booking-layout-shell relative min-h-screen overflow-hidden pt-6 pb-24 sm:pt-28">
+    <div className="booking-layout-shell relative min-h-screen overflow-hidden pt-3 pb-24 sm:pt-28">
       <div className="booking-top-wash absolute top-0 left-0 right-0 h-72 pointer-events-none" />
       <div className="booking-flow-bg pointer-events-none absolute inset-x-0 top-16 h-64" />
       <div className="max-w-7xl w-full mx-auto px-2 sm:px-4 lg:px-6 relative z-10">
+        {currentStep === 0 && (
+          <Link href="/" className="mb-2 inline-flex items-center gap-1.5 text-sm font-bold text-text-secondary sm:hidden">
+            <ChevronLeft className="h-4 w-4" /> Exit booking
+          </Link>
+        )}
         {showBackButton && (
           <div className="mb-2 flex items-center max-w-6xl mx-auto min-h-7 sm:mb-3 sm:min-h-8">
             <button onClick={onBack} className="flex items-center gap-1.5 text-sm font-bold text-text-secondary hover:text-primary transition-colors group">
