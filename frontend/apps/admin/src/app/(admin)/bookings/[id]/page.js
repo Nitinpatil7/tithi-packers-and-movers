@@ -4,6 +4,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Image from 'next/image';
 import { useParams, useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { 
   User, 
   MapPin, 
@@ -45,6 +46,7 @@ const TIME_SLOT_LABELS = {
 };
 
 export default function BookingDetailPage() {
+  const queryClient = useQueryClient();
   const params = useParams();
   const router = useRouter();
   const { token } = useAuthStore();
@@ -136,6 +138,7 @@ export default function BookingDetailPage() {
       note: updatedBooking.notes || '',
       ...(isItemBooking ? { items: updatedBooking.items || [], selectedAddons: updatedBooking.selectedAddons || [] } : {}),
     });
+    queryClient.invalidateQueries({ queryKey: ['admin', 'bookings'] });
     toast.success(`Booking ${id} updated`);
     setEditOpen(false);
     loadDetails();

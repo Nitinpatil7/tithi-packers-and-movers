@@ -568,9 +568,10 @@ const getAllBookings = async (query = {}) => {
   if (query.status && query.status !== "all" && query.status !== "draft") filter.status = query.status;
   if (query.actionOnly === "true") filter.status = { $in: ["pending", "quote_sent", "confirmed", "in_progress"] };
   if (query.delayOnly === "true") {
-    const todayStart = new Date(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) + "T00:00:00+05:30");
-    filter.status = { $in: ["pending", "quote_sent", "confirmed", "in_progress"] };
-    filter.scheduledate = { $lt: todayStart };
+    const todayInIndia = new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10);
+    const todayStart = new Date(`${todayInIndia}T00:00:00+05:30`);
+    filter.status = "pending";
+    filter.scheduledate = { $type: "date", $lt: todayStart };
   }
   if (query.serviceType && query.serviceType !== "all") filter.serviceType = query.serviceType;
   if (query.mobile) filter["customer.mobile"] = normalizeMobile(query.mobile);
@@ -604,14 +605,19 @@ const getAllBookings = async (query = {}) => {
       filter.createdAt = { $gte: dayStart, $lt: dayEnd };
     }
   }
-  if (query.upcomingMinutes) {
+  if (query.upcomingMinutes && query.delayOnly !== "true") {
     const minutes = Math.min(Math.max(Number(query.upcomingMinutes) || 60, 1), 1440);
     const now = new Date();
     filter.status = { $nin: ["draft", "completed", "cancelled"] };
     filter.scheduledate = { $gte: now, $lte: new Date(now.getTime() + minutes * 60 * 1000) };
   }
   const sort = query.scheduledDate || query.delayOnly === "true" || query.upcomingMinutes ? { scheduledate: 1, timeslot: 1, createdAt: -1 } : { createdAt: -1 };
-  return Booking.find(filter).sort(sort).limit(Math.min(Number(query.limit) || 100, 200));
+  const bookings = Booking.find(filter).sort(sort).limit(Math.min(Number(query.limit) || 100, 200));
+  if (query.delayOnly === "true" && query.includeTotal === "true") {
+    const [items, total] = await Promise.all([bookings, Booking.countDocuments(filter)]);
+    return { bookings: items, total };
+  }
+  return bookings;
 };
 
 const getBookingById = async (bookingid) => {

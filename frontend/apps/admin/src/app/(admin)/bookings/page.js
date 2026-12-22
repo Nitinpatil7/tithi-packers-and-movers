@@ -4,6 +4,7 @@
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import nextDynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAllBookings } from '@/hooks/useAdmin';
 import { useAuthStore } from '@tithi/store/authStore';
 import BookingTable from '@/components/admin/BookingTable';
@@ -23,6 +24,7 @@ const BookingEditModal = nextDynamic(() => import('@/components/admin/BookingEdi
 const BookingDeleteConfirm = nextDynamic(() => import('@/components/admin/BookingDeleteConfirm'), { ssr: false });
 
 export default function BookingsPage() {
+  const queryClient = useQueryClient();
   const { token } = useAuthStore();
   const searchParams = useSearchParams();
   const statView = searchParams.get('view') || '';
@@ -124,6 +126,7 @@ export default function BookingsPage() {
         note: updatedBooking.notes || '',
         ...(isItemBooking ? { items: updatedBooking.items || [], selectedAddons: updatedBooking.selectedAddons || [] } : {}),
       });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'bookings', { delayOnly: true, includeTotal: true, limit: 25 }] });
       toast.success(`Booking ${id} updated!`);
       setEditBooking(null);
       refetch?.();
@@ -137,6 +140,7 @@ export default function BookingsPage() {
     try {
       const bookingId = bookingRecord.bookingId || bookingRecord.bookingid;
       await updateBookingStatus(bookingId, 'cancelled', 'Cancelled from admin bookings page');
+      queryClient.invalidateQueries({ queryKey: ['admin', 'bookings'] });
       toast.success('Booking cancelled successfully.');
       setDeleteBooking(null);
       refetch?.();

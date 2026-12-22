@@ -52,8 +52,9 @@ export default function DashboardPage() {
   }, token, { refetchInterval: 60000 });
   const { data: delayedBookingsData, isLoading: delayedLoading } = useAllBookings({
     delayOnly: true,
+    includeTotal: true,
     limit: 25,
-  }, token);
+  }, token, { refetchInterval: 60000 });
 
   const bookings = bookingsData?.bookings || [];
   const todayScheduledBookings = todayScheduledData?.bookings || [];
@@ -112,7 +113,7 @@ export default function DashboardPage() {
         </AdminStatGrid>
       </div>
 
-      <DelayedBookingsAlert bookings={delayedBookings} loading={delayedLoading} />
+      <DelayedBookingsAlert bookings={delayedBookings} total={delayedBookingsData?.total ?? delayedBookings.length} loading={delayedLoading} />
       <FeedbackReviewAlert count={stats?.pendingFeedbackCount || 0} loading={statsLoading} />
 
       {/* Analytics Charts Row */}
@@ -196,10 +197,10 @@ function FeedbackReviewAlert({ count, loading }) {
   );
 }
 
-function DelayedBookingsAlert({ bookings, loading }) {
+function DelayedBookingsAlert({ bookings, total, loading }) {
   const visibleBookings = useMemo(() => bookings.slice(0, 5), [bookings]);
   const oldestDelay = useMemo(() => (
-    bookings.reduce((max, booking) => Math.max(max, getDelayDays(booking.scheduledDate)), 0)
+    bookings.reduce((max, booking) => Math.max(max, getDelayDays(booking.scheduledate || booking.scheduledDate)), 0)
   ), [bookings]);
 
   if (loading) {
@@ -224,7 +225,7 @@ function DelayedBookingsAlert({ bookings, loading }) {
               Delayed Bookings
             </h3>
             <p className="mt-1 text-xs font-semibold text-amber-800">
-              {bookings.length} booking{bookings.length === 1 ? '' : 's'} crossed the scheduled date without completion or cancellation.
+              {total} booking{total === 1 ? '' : 's'} crossed the scheduled date and are still pending.
               {oldestDelay > 0 ? ` Oldest delay: ${oldestDelay} day${oldestDelay === 1 ? '' : 's'}.` : ''}
             </p>
           </div>
@@ -240,7 +241,7 @@ function DelayedBookingsAlert({ bookings, loading }) {
       <div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-5">
         {visibleBookings.map((booking) => {
           const bookingId = booking.bookingId || booking.bookingid || booking._id;
-          const delayDays = getDelayDays(booking.scheduledDate);
+          const delayDays = getDelayDays(booking.scheduledate || booking.scheduledDate);
           const schedule = getBookingSchedule(booking);
           return (
             <Link
@@ -399,12 +400,12 @@ function formatDashboardDateTime(value) {
 
 function getDelayDays(dateKey) {
   if (!dateKey) return 0;
-  const scheduled = new Date(`${dateKey}T00:00:00`);
+  const scheduled = new Date(dateKey);
   if (Number.isNaN(scheduled.getTime())) return 0;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  scheduled.setHours(0, 0, 0, 0);
-  return Math.max(0, Math.floor((today.getTime() - scheduled.getTime()) / 86400000));
+  const offset = 330 * 60 * 1000;
+  const scheduledDay = new Date(scheduled.getTime() + offset).toISOString().slice(0, 10);
+  const today = new Date(Date.now() + offset).toISOString().slice(0, 10);
+  return Math.max(0, (Date.parse(today) - Date.parse(scheduledDay)) / 86400000);
 }
 
 function ServiceAnalysis({ stats, loading }) {

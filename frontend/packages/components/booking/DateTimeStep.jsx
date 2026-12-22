@@ -1,9 +1,10 @@
 // src/components/booking/DateTimeStep.jsx
 'use client';
 
-import React, { useEffect, useState, useMemo } from 'react';
-import { motion } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Clock, AlertTriangle, Sun, Sunset, Sunrise } from 'lucide-react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { ChevronLeft, ChevronRight, Clock, AlertTriangle, Sun, Sunset, Sunrise, X } from 'lucide-react';
 import Spinner from '@tithi/ui/Spinner';
 import { cn } from '@tithi/utils/utils';
 import { isSundayCalendarDate } from '@tithi/utils/pricing';
@@ -170,6 +171,10 @@ export default function DateTimeStep({ onSubmit, onBack, initialData = {} }) {
   );
   const [slot, setSlot] = useState(initialData.timeSlot || null);
   const [error, setError] = useState('');
+  const [timeDrawerOpen, setTimeDrawerOpen] = useState(false);
+  const drawerRef = useRef(null);
+  const closeDrawerRef = useRef(null);
+  const prefersReducedMotion = useReducedMotion();
   const initialScheduledDate = initialData.scheduledDate || null;
   const initialTimeSlot = initialData.timeSlot || null;
 
@@ -187,6 +192,40 @@ export default function DateTimeStep({ onSubmit, onBack, initialData = {} }) {
   useEffect(() => {
     setSlot(initialTimeSlot);
   }, [initialTimeSlot]);
+
+  useEffect(() => {
+    if (!timeDrawerOpen) return;
+    const previousFocus = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    const previousRootOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    closeDrawerRef.current?.focus();
+    const desktop = window.matchMedia('(min-width: 640px)');
+    const handleResize = () => { if (desktop.matches) setTimeDrawerOpen(false); };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setTimeDrawerOpen(false);
+      if (event.key !== 'Tab') return;
+      const buttons = drawerRef.current?.querySelectorAll('button:not(:disabled)');
+      if (!buttons?.length) return;
+      if (event.shiftKey && document.activeElement === buttons[0]) {
+        event.preventDefault();
+        buttons[buttons.length - 1].focus();
+      } else if (!event.shiftKey && document.activeElement === buttons[buttons.length - 1]) {
+        event.preventDefault();
+        buttons[0].focus();
+      }
+    };
+    desktop.addEventListener('change', handleResize);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      desktop.removeEventListener('change', handleResize);
+      document.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+      document.documentElement.style.overflow = previousRootOverflow;
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus({ preventScroll: true });
+    };
+  }, [timeDrawerOpen]);
 
   useEffect(() => {
     const scheduledDate = selectedDateValue;
@@ -210,6 +249,47 @@ export default function DateTimeStep({ onSubmit, onBack, initialData = {} }) {
       isSunday,
     });
   };
+
+  const timeSlots = (
+    <div className="flex flex-col gap-2 sm:gap-3">
+      <div className="flex items-center gap-1.5 text-xs font-semibold uppercase leading-tight tracking-wider text-text-secondary sm:gap-2">
+        <Clock className="w-4 h-4 text-primary" />
+        Preferred Arrival Time *
+      </div>
+      <div className="flex gap-2">
+        {TIME_SLOTS.map((item) => {
+          const isSelected = slot === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={isSelected}
+              onClick={() => { setSlot(item.id); setError(''); }}
+              className={cn(
+                "flex min-h-[4.5rem] min-w-0 flex-col items-center justify-center rounded-xl border-2 p-3 text-center cursor-pointer select-none transition-all duration-200 sm:min-h-[9.5rem] sm:min-w-[12rem] sm:rounded-2xl sm:p-5",
+                isSelected
+                  ? "border-primary bg-primary-soft shadow-sky"
+                  : "border-bg-border bg-white hover:border-primary/30 hover:bg-sky-50 shadow-xs"
+              )}
+            >
+              <item.icon className="mb-1.5 h-5 w-5 text-primary sm:mb-2 sm:h-7 sm:w-7" strokeWidth={1.7} />
+              <span className={cn("mb-0.5 text-sm font-semibold sm:mb-1", isSelected ? "text-primary" : "text-text-primary")}
+                style={{ fontFamily: 'var(--font-heading)' }}>
+                {item.label}
+              </span>
+              <span className="text-xs font-mono leading-4 text-text-secondary sm:leading-5">{item.time}</span>
+              <span className="mt-0.5 text-[10px] font-semibold uppercase text-text-tertiary sm:mt-1 sm:tracking-wider">{item.desc}</span>
+              {isSelected && (
+                <span className="mt-1 rounded-full bg-primary px-1.5 py-0.5 text-[8px] font-bold uppercase text-white sm:mt-2 sm:px-2 sm:text-[10px] sm:tracking-wider">
+                  Selected
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 
   return (
     <div className="flex flex-col gap-5 text-left sm:gap-7">
@@ -271,43 +351,7 @@ export default function DateTimeStep({ onSubmit, onBack, initialData = {} }) {
       </div>
 
       {/* Time Slot */}
-      <div className="flex flex-col gap-2 sm:gap-3">
-        <label className="flex items-center gap-1.5 text-xs font-semibold uppercase leading-tight tracking-wider text-text-secondary sm:gap-2">
-          <Clock className="w-4 h-4 text-primary" />
-          Preferred Arrival Time *
-        </label>
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-[repeat(3,minmax(12rem,1fr))] sm:gap-3">
-          {TIME_SLOTS.map((item) => {
-            const isSelected = slot === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => { setSlot(item.id); setError(''); }}
-                className={cn(
-                  "flex min-h-[7rem] min-w-0 flex-col items-center justify-center rounded-xl border-2 p-2 text-center cursor-pointer select-none transition-all duration-200 sm:min-h-[9.5rem] sm:min-w-[12rem] sm:rounded-2xl sm:p-5",
-                  isSelected
-                    ? "border-primary bg-primary-soft shadow-sky"
-                    : "border-bg-border bg-white hover:border-primary/30 hover:bg-sky-50 shadow-xs"
-                )}
-              >
-                <item.icon className="mb-1.5 h-5 w-5 text-primary sm:mb-2 sm:h-7 sm:w-7" strokeWidth={1.7} />
-                <span className={cn("mb-0.5 text-[11px] font-semibold sm:mb-1 sm:text-sm", isSelected ? "text-primary" : "text-text-primary")}
-                  style={{ fontFamily: 'var(--font-heading)' }}>
-                  {item.label}
-                </span>
-                <span className="text-[9px] font-mono leading-3 text-text-secondary sm:text-xs sm:leading-5">{item.time}</span>
-                <span className="mt-0.5 text-[8px] font-semibold uppercase text-text-tertiary sm:mt-1 sm:text-[10px] sm:tracking-wider">{item.desc}</span>
-                {isSelected && (
-                  <span className="mt-1 rounded-full bg-primary px-1.5 py-0.5 text-[8px] font-bold uppercase text-white sm:mt-2 sm:px-2 sm:text-[10px] sm:tracking-wider">
-                    Selected
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <div className="hidden sm:block">{timeSlots}</div>
 
       {/* Flex scheduling info */}
       <div className="flex items-start gap-3 p-4 bg-sky-50 rounded-2xl border border-primary/15">
@@ -321,7 +365,52 @@ export default function DateTimeStep({ onSubmit, onBack, initialData = {} }) {
       </div>
 
       {/* Actions */}
-      <BookingActionBar onBack={onBack} onNext={handleNext} />
+      <BookingActionBar onBack={onBack} onNext={() => {
+        if (selectedDate && !window.matchMedia('(min-width: 640px)').matches) {
+          setError('');
+          setTimeDrawerOpen(true);
+        } else handleNext();
+      }} />
+
+      {calendarReady && createPortal(
+        <AnimatePresence>
+          {timeDrawerOpen && (
+            <motion.div className="fixed inset-0 z-[70] sm:hidden" key="time-drawer">
+              <motion.div
+                className="absolute inset-0 bg-black/50"
+                initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                transition={{ duration: prefersReducedMotion ? 0 : 0.28 }}
+                onClick={() => setTimeDrawerOpen(false)}
+                aria-hidden="true"
+              />
+              <motion.div
+                ref={drawerRef}
+                role="dialog" aria-modal="true" aria-labelledby="time-drawer-title"
+                className="absolute inset-x-0 bottom-0 flex max-h-[80vh] flex-col rounded-t-3xl bg-white shadow-xl supports-[height:100dvh]:max-h-[80dvh]"
+                initial={{ y: prefersReducedMotion ? 0 : '100%' }} animate={{ y: 0 }}
+                exit={{ y: prefersReducedMotion ? 0 : '100%' }}
+                transition={{ duration: prefersReducedMotion ? 0 : 0.28, ease: 'easeInOut' }}
+              >
+                <div className="flex items-start justify-between gap-3 border-b border-bg-border px-5 py-4">
+                  <div>
+                    <h3 id="time-drawer-title" className="text-lg font-bold text-text-primary" style={{ fontFamily: 'var(--font-heading)' }}>Choose arrival time</h3>
+                    {selectedDate && <p className="mt-1 text-sm font-semibold text-primary">{selectedDate.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>}
+                  </div>
+                  <button ref={closeDrawerRef} type="button" aria-label="Close time selection" onClick={() => setTimeDrawerOpen(false)} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-bg-border text-text-secondary">
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+                <div className="min-h-0 overflow-y-auto overscroll-contain px-5 py-4">{timeSlots}</div>
+                <div className="border-t border-bg-border px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
+                  <button type="button" disabled={!slot} onClick={() => { setTimeDrawerOpen(false); handleNext(); }} className="btn-sky inline-flex min-h-[3rem] w-full items-center justify-center rounded-2xl px-5 text-sm font-bold disabled:opacity-50">
+                    Next
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>, document.body
+      )}
     </div>
   );
 }
