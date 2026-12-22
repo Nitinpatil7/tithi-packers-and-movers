@@ -5,9 +5,12 @@ import { ImageIcon } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export function IconPreview({ icon, className = 'h-12 w-12' }) {
+  const [failedIcon, setFailedIcon] = useState('');
+  if (icon && failedIcon === icon) return <span className={`${className} grid place-items-center rounded-lg bg-sky-50 text-slate-400`}><ImageIcon className="h-5 w-5" /></span>;
   return icon ? (
     <img
       src={icon}
+      onError={() => setFailedIcon(icon)}
       alt=""
       width={64}
       height={64}
@@ -18,13 +21,41 @@ export function IconPreview({ icon, className = 'h-12 w-12' }) {
   );
 }
 
-export default function IconInput({ value, onChange, uploadIcon, label = 'Icon image' }) {
+export default function IconInput({ value, onChange, uploadIcon, onValidityChange, label = 'Icon image' }) {
   const [uploadError, setUploadError] = useState('');
   const [editingUrl, setEditingUrl] = useState(!value);
+  const [validation, setValidation] = useState('');
 
   useEffect(() => {
-    setEditingUrl(!value);
-  }, [value]);
+    const url = String(value || '').trim();
+    if (!url) {
+      setValidation('');
+      onValidityChange?.(true);
+      return;
+    }
+    onValidityChange?.(false);
+    if (!/^(https?:\/\/|\/(?!\/))/i.test(url)) {
+      setValidation('Enter a valid image URL starting with https:// or upload a file.');
+      return;
+    }
+    setValidation('Checking image...');
+    let image;
+    const timer = window.setTimeout(() => {
+      image = new window.Image();
+      image.onload = () => { window.clearTimeout(timeout); setValidation(''); onValidityChange?.(true); };
+      image.onerror = () => { window.clearTimeout(timeout); setValidation('Image could not load. Use a direct public image URL or upload a file.'); };
+      image.src = url;
+    }, 300);
+    const timeout = window.setTimeout(() => {
+      if (image) { image.onload = null; image.onerror = null; }
+      setValidation('Image loading timed out. Check the URL or upload a file.');
+    }, 8300);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(timeout);
+      if (image) { image.onload = null; image.onerror = null; }
+    };
+  }, [value, onValidityChange]);
 
   const uploadFile = async (file) => {
     setUploadError('');
@@ -39,7 +70,8 @@ export default function IconInput({ value, onChange, uploadIcon, label = 'Icon i
     }
     try {
       const uploaded = await uploadIcon.mutateAsync(file);
-      onChange(uploaded.icon || '');
+      if (!uploaded.icon) throw new Error('Upload did not return an image URL.');
+      onChange(uploaded.icon);
       setEditingUrl(false);
       toast.success('Icon uploaded');
     } catch (error) {
@@ -102,6 +134,7 @@ export default function IconInput({ value, onChange, uploadIcon, label = 'Icon i
           </div>
         )}
         {uploadIcon.isPending && <p className="mt-2 text-xs font-bold text-sky-600">Uploading icon...</p>}
+        {validation && <p className="mt-2 text-xs font-bold text-slate-600" role="status">{validation}</p>}
         {uploadError && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-600">{uploadError}</p>}
       </div>
     </label>

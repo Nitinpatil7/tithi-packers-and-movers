@@ -4,6 +4,7 @@ const { hashOtp, compareOtp } = require("../utility/hashOtp");
 const generateOtp = require("../utility/generateOtp");
 const sendMessage = require("./messageProvider.service");
 const otpCache = require("./otpCache.service");
+const logger = require("../utility/logger");
 
 const OTP_EXPIRY_SECONDS = otpCache.OTP_TTL_SECONDS;
 const RESEND_COOLDOWN_SECONDS = otpCache.OTP_COOLDOWN_SECONDS;
@@ -57,7 +58,8 @@ const sendOtp = async ({ mobile: mobileInput, purpose = "booking" }) => {
   if (!result.success) {
     await Otp.findByIdAndDelete(otpRecord._id);
     await otpCache.deleteOtpAndCooldown({ mobile, purpose });
-    throw new ApiError(503, result.errorMessage || "Unable to send OTP");
+    logger.error("OTP delivery failed", { provider: result.provider, reason: result.errorMessage });
+    throw new ApiError(503, "Something went wrong. Please try again later.");
   }
 
   return {

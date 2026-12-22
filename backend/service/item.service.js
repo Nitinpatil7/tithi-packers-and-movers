@@ -13,6 +13,15 @@ const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$
 const exactText = (value) => new RegExp(`^${escapeRegex(String(value).trim())}$`, "i");
 const cleanIcon = (value) => {
   const icon = String(value || "").trim();
+  if (icon) {
+    try {
+      if (!/^(https?:\/\/|\/(?!\/))/i.test(icon)) throw new Error();
+      const url = new URL(icon, "https://local.invalid");
+      if (!["http:", "https:"].includes(url.protocol)) throw new Error();
+    } catch {
+      throw new ApiError(400, "Icon must be a valid image URL");
+    }
+  }
   return icon || null;
 };
 const uniqueSlug = async (Model, base, currentId = null) => {
