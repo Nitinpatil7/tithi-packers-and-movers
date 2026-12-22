@@ -10,23 +10,24 @@ import { useUpdateBookingQuote } from '@/hooks/useAdmin';
 import toast from 'react-hot-toast';
 
 export default function QuoteModal({ isOpen, onClose, booking = {}, token }) {
-  const [manualQuote, setManualQuote] = useState(booking.manualQuote || 0);
+  const [finalPrice, setFinalPrice] = useState(booking.totalAmount || 0);
   
   const updateQuoteMutation = useUpdateBookingQuote();
 
   useEffect(() => {
     if (booking) {
-      setManualQuote(booking.manualQuote || 0);
+      setFinalPrice(booking.totalAmount || 0);
     }
   }, [booking, isOpen]);
 
-  const addOnTotal = booking.addOnTotal || 0;
-  const grandTotal = Number(manualQuote) + addOnTotal;
+  const breakdown = booking.pricingBreakdown || booking.pricing?.breakdown || {};
+  const originalTotal = Number(breakdown.automaticTotal ?? (Number(booking.totalAmount || 0) - Number(breakdown.manualPriceAdjustment || 0)));
+  const difference = Number(finalPrice) - originalTotal;
 
   const handleSendQuote = async () => {
-    const quoteVal = Number(manualQuote);
-    if (isNaN(quoteVal) || quoteVal <= 0) {
-      toast.error('Please enter a valid base shifting amount.');
+    const quoteVal = Number(finalPrice);
+    if (!Number.isInteger(quoteVal) || quoteVal <= 0) {
+      toast.error('Please enter a positive whole rupee amount.');
       return;
     }
 
@@ -34,16 +35,7 @@ export default function QuoteModal({ isOpen, onClose, booking = {}, token }) {
       await updateQuoteMutation.mutateAsync({
         id: booking.bookingId || booking.bookingid,
         quoteData: {
-          pricing: {
-            currency: booking.pricing?.currency || 'INR',
-            itemTotal: Number(booking.pricing?.itemTotal || booking.itemTotal || 0),
-            addOnTotal: Number(addOnTotal || 0),
-            serviceCharge: quoteVal,
-            discount: Number(booking.pricing?.discount || 0),
-            tax: Number(booking.pricing?.tax || 0),
-            totalAmount: grandTotal,
-            breakdown: booking.pricing?.breakdown || {},
-          },
+          finalPrice: quoteVal,
           note: 'Quote updated from admin booking detail',
         },
         token
@@ -70,21 +62,25 @@ export default function QuoteModal({ isOpen, onClose, booking = {}, token }) {
         {/* Inputs */}
         <div className="flex flex-col gap-4">
           <Input
-            label="Base Shifting Vehicle + Driver Charge (INR)"
+            label="New Final Price (INR)"
             type="number"
-            placeholder="e.g. 4500"
-            value={manualQuote || ''}
-            onChange={(e) => setManualQuote(e.target.value)}
+            placeholder="Enter final price"
+            value={finalPrice || ''}
+            onChange={(e) => setFinalPrice(e.target.value)}
           />
 
           <div className="flex flex-col gap-2 bg-bg-elevated/40 border border-bg-border/80 rounded-md p-4 text-xs font-semibold text-text-secondary">
             <div className="flex justify-between items-center">
-              <span>Add-on services total:</span>
-              <span className="font-mono text-text-primary">{formatCurrency(addOnTotal)}</span>
+              <span>Original total:</span>
+              <span className="font-mono text-text-primary">{formatCurrency(originalTotal)}</span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span>{difference < 0 ? 'Discount' : 'Price adjustment'}:</span>
+              <span className="font-mono text-text-primary">{difference < 0 ? '−' : difference > 0 ? '+' : ''}{formatCurrency(Math.abs(difference))}</span>
             </div>
             <div className="flex justify-between items-center text-sm border-t border-bg-border/60 pt-3 mt-1 font-bold">
               <span className="text-text-primary">Combined Total Cost:</span>
-              <span className="text-primary text-base font-mono">{formatCurrency(grandTotal)}</span>
+              <span className="text-primary text-base font-mono">{formatCurrency(Number(finalPrice) || 0)}</span>
             </div>
           </div>
         </div>
@@ -99,7 +95,7 @@ export default function QuoteModal({ isOpen, onClose, booking = {}, token }) {
             onClick={handleSendQuote}
             loading={updateQuoteMutation.isPending}
           >
-            Send Quote
+            Update Quote
           </Button>
         </div>
       </div>

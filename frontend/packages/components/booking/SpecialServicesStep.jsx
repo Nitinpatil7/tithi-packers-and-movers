@@ -58,9 +58,9 @@ export default function SpecialServicesStep({ onSubmit, onBack, initialData = {}
   const [featuredPage, setFeaturedPage] = useState(0);
   const [featuredPages, setFeaturedPages] = useState(1);
   const initialServicesKey = JSON.stringify(initialData.specialServices || []);
-  const addOnBaseAmount = useMemo(() => {
+  const { addOnBaseAmount, selectedItemsTotal } = useMemo(() => {
     const pricing = calculateBookingPrice({ ...initialData, serviceType: apiServiceType, specialServices: [] });
-    return Number(pricing.breakdown?.addOnBaseAmount || 0);
+    return pricing.breakdown;
   }, [apiServiceType, initialData]);
 
   useEffect(() => {
@@ -123,7 +123,7 @@ export default function SpecialServicesStep({ onSubmit, onBack, initialData = {}
     const quantity = autoQuantity(addon);
     const price = Number(addon.price) || 0;
     const unit = String(addon.unit || 'global').toLowerCase();
-    const [line] = calculateAddOnBreakdown([{ addonId: addon._id, key: addon.key, name: addon.name, unit, unitPrice: price, price, quantity }], addOnBaseAmount);
+    const [line] = calculateAddOnBreakdown([{ addonId: addon._id, key: addon.key, name: addon.name, unit, unitPrice: price, price, quantity }], addOnBaseAmount, selectedItemsTotal);
     return {
       addonId: addon._id,
       key: addon.key,

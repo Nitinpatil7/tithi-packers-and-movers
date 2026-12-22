@@ -214,20 +214,22 @@ export function calculateAddOnLineTotal(service = {}, baseAmount = 0) {
   return price * addonQuantity(service);
 }
 
-export function calculateAddOnBreakdown(addons = [], baseAmount = 0) {
+export function calculateAddOnBreakdown(addons = [], baseAmount = 0, selectedItemsTotal = 0) {
   return (addons || []).map((service) => {
     const unit = addonUnit(service);
     const unitPrice = addonPrice(service);
     const quantity = addonQuantity(service);
-    const rawPercentageAmount = unit === 'percentage' ? Math.max(0, toNumber(baseAmount)) * unitPrice / 100 : null;
+    const packing = ['single layer packing', 'multi layer packing', 'no packing'].includes(String(service.name || service.key || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim());
+    const percentageBase = packing ? selectedItemsTotal : baseAmount;
+    const rawPercentageAmount = unit === 'percentage' ? Math.max(0, toNumber(percentageBase)) * unitPrice / 100 : null;
     return {
       ...service,
       unit,
       quantity,
       unitPrice,
-      addOnBaseAmount: unit === 'percentage' ? Math.max(0, toNumber(baseAmount)) : undefined,
+      addOnBaseAmount: unit === 'percentage' ? Math.max(0, toNumber(percentageBase)) : undefined,
       rawPercentageAmount,
-      total: calculateAddOnLineTotal(service, baseAmount),
+      total: calculateAddOnLineTotal(service, percentageBase),
     };
   });
 }
@@ -282,7 +284,8 @@ export function calculateBookingPrice(bookingData = {}) {
   const employeeTotal = hasLockedPricing ? toNumber(lockedPricing.employeeTotal) : isLabour && !useBasePackage ? hourlyPrice * selectedEmployees : 0;
   const truckTotal = hasLockedPricing ? toNumber(lockedPricing.truckTotal) : isLabour && !useBasePackage ? toNumber(truck?.price ?? selectedTruckData.price) : 0;
   const addOnBaseAmount = basePrice + itemsExtraCharge + floorTotalCharge + distanceCharge + employeeTotal + truckTotal;
-  const addOnBreakdown = isLabour ? [] : calculateAddOnBreakdown(bookingData.specialServices || [], addOnBaseAmount);
+  const selectedItemsTotal = (bookingData.items || []).reduce((sum, item) => sum + toNumber(item.unitPrice ?? item.price) * toNumber(item.quantity), 0);
+  const addOnBreakdown = isLabour ? [] : calculateAddOnBreakdown(bookingData.specialServices || [], addOnBaseAmount, selectedItemsTotal);
   const addOnTotal = addOnBreakdown.reduce((sum, service) => sum + toNumber(service.total), 0);
   const subtotal = basePrice + itemsExtraCharge + floorTotalCharge + distanceCharge + employeeTotal + truckTotal + addOnTotal;
   const dateValue = bookingData.scheduledDate || bookingData.scheduledate;
@@ -316,6 +319,7 @@ export function calculateBookingPrice(bookingData = {}) {
       employeeRate: employeeRate || null,
       hourlyRate: hourlyRate || null,
       addOnBaseAmount,
+      selectedItemsTotal,
       addOnBreakdown,
       distanceSlabs: rule.distancePricing?.slabs || [],
       floorSlabs: rule.floorPricing?.slabs || [],

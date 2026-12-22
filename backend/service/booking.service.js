@@ -245,6 +245,7 @@ const rebuildItemSnapshots = async (submittedItems = []) => {
 };
 
 const rebuildAddonSnapshots = async (submittedAddons = [], baseAmount = 0, selectedItems = []) => {
+  const selectedItemsTotal = selectedItems.reduce((sum, item) => sum + toNumber(item.unitPrice) * toNumber(item.quantity), 0);
   const requested = (submittedAddons || []).map((addon) => ({ ...addon, addonid: normalizeId(addon.addonid || addon.addonId || addon._id) })).filter((addon) => addon.addonid || addon.key || addon.name);
   if (!requested.length) return [];
   const addonIds = requested.map((addon) => addon.addonid).filter(Boolean);
@@ -283,10 +284,11 @@ const rebuildAddonSnapshots = async (submittedAddons = [], baseAmount = 0, selec
       if (triggerQuantity !== null) snapshot.quantity = Math.max(1, triggerQuantity);
     }
     if (snapshot.unit === "percentage") {
-      snapshot.addOnBaseAmount = Math.max(0, toNumber(baseAmount));
+      const packing = ["single layer packing", "multi layer packing", "no packing"].includes(String(snapshot.name || snapshot.key || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim());
+      snapshot.addOnBaseAmount = Math.max(0, toNumber(packing ? selectedItemsTotal : baseAmount));
       snapshot.rawPercentageAmount = snapshot.addOnBaseAmount * snapshot.pricesnapshot / 100;
     }
-    snapshot.total = addonLineTotal(snapshot, baseAmount);
+    snapshot.total = addonLineTotal(snapshot, snapshot.unit === "percentage" ? snapshot.addOnBaseAmount : baseAmount);
     return snapshot;
   });
 };
@@ -315,7 +317,9 @@ const recomputeBookingPricing = async (booking, submittedItems, submittedAddons,
   const tax = toNumber(previous.tax);
   const adjustedPricing = applyRateAdjustment(subtotal + sundayHike - discount + tax, rule || {});
   const unroundedGrandTotal = adjustedPricing.grandTotal;
-  const finalTotal = roundFinalPrice(unroundedGrandTotal);
+  const automaticTotal = roundFinalPrice(unroundedGrandTotal);
+  const manualPriceAdjustment = Math.max(-automaticTotal, toNumber(previousBreakdown.manualPriceAdjustment));
+  const finalTotal = automaticTotal + manualPriceAdjustment;
   const pricing = normalizeSubmittedPricing({
     currency: previous.currency || rule?.currency || "INR",
     itemTotal: itemBreakdown.charge,
@@ -352,7 +356,9 @@ const recomputeBookingPricing = async (booking, submittedItems, submittedAddons,
       rateAdjustmentAmount: adjustedPricing.rateAdjustmentAmount,
       rateAdjustment: adjustedPricing.rateAdjustment,
       unroundedGrandTotal,
-      finalRoundingAdjustment: finalTotal - unroundedGrandTotal,
+      finalRoundingAdjustment: automaticTotal - unroundedGrandTotal,
+      automaticTotal,
+      manualPriceAdjustment,
     },
   }, calculatedBy);
   return { items, selectedAddons, pricing };
@@ -815,7 +821,20 @@ const updateAdminQuote = async (bookingid, payload) => {
   if (!booking) throw new ApiError(404, "Booking not found");
   if (FINAL_STATUSES.includes(booking.status)) throw new ApiError(409, "Finalized bookings cannot be changed");
   const previousPricing = pricingChangeSignature(booking.pricing || {});
-  const quote = buildClientSnapshot(booking, payload.pricing, "admin");
+  let pricing = payload.pricing;
+  if (payload.finalPrice !== undefined) {
+    const finalPrice = Number(payload.finalPrice);
+    if (!Number.isFinite(finalPrice) || !Number.isInteger(finalPrice) || finalPrice <= 0) throw new ApiError(400, "Final price must be a positive whole rupee amount");
+    const previous = booking.pricing?.toObject ? booking.pricing.toObject() : booking.pricing || {};
+    const breakdown = previous.breakdown || {};
+    const automaticTotal = Number(breakdown.automaticTotal ?? (toNumber(previous.totalAmount) - toNumber(breakdown.manualPriceAdjustment)));
+    pricing = {
+      ...previous,
+      totalAmount: finalPrice,
+      breakdown: { ...breakdown, automaticTotal, manualPriceAdjustment: finalPrice - automaticTotal },
+    };
+  }
+  const quote = buildClientSnapshot(booking, pricing, "admin");
   booking.quoteSnapshot = quote;
   booking.pricing = quote.pricing;
   booking.status = "quote_sent";

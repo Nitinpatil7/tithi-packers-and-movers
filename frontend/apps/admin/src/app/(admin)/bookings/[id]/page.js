@@ -157,8 +157,9 @@ export default function BookingDetailPage() {
   const breakdown = booking.pricingBreakdown || booking.pricing?.breakdown || {};
   const grandTotal = booking.totalAmount || ((booking.manualQuote || 0) + (booking.addOnTotal || 0));
   const adjustment = booking.rateAdjustment || breakdown.rateAdjustment || null;
-  const baseGrandTotal = Number(booking.baseGrandTotal || breakdown.baseGrandTotal || grandTotal || 0);
   const adjustmentAmount = Number(booking.rateAdjustmentAmount || breakdown.rateAdjustmentAmount || 0);
+  const manualPriceAdjustment = Number(breakdown.manualPriceAdjustment || 0);
+  const originalTotal = Number(breakdown.automaticTotal ?? (Number(grandTotal) - manualPriceAdjustment)) - adjustmentAmount;
   const isLabour = booking.serviceType === 'porter_labour_service' || booking.serviceType === 'labour' || booking.serviceType === 'labour-service';
   const scheduledValue = getBookingScheduledDate(booking);
   const scheduledLabel = formatBookingDate(booking);
@@ -578,13 +579,20 @@ export default function BookingDetailPage() {
 
               <div className="flex justify-between items-center text-text-secondary border-b border-bg-border/40 pb-2.5">
                 <span>Original Total:</span>
-                <span className="font-mono text-text-primary font-semibold">{formatCurrency(baseGrandTotal)}</span>
+                <span className="font-mono text-text-primary font-semibold">{formatCurrency(originalTotal)}</span>
               </div>
 
               <div className="flex justify-between items-center text-text-secondary border-b border-bg-border/40 pb-2.5">
                 <span>Rate Adjustment:</span>
                 <span className="font-mono text-text-primary font-semibold">{adjustment ? `${Number(adjustment.percentage || 0)}% (${formatCurrency(adjustmentAmount)})` : 'None'}</span>
               </div>
+
+              {manualPriceAdjustment !== 0 && (
+                <div className="flex justify-between items-center text-text-secondary border-b border-bg-border/40 pb-2.5">
+                  <span>{manualPriceAdjustment < 0 ? 'Manual Discount' : 'Manual Increase'}:</span>
+                  <span className="font-mono text-text-primary font-semibold">{manualPriceAdjustment < 0 ? '−' : '+'}{formatCurrency(Math.abs(manualPriceAdjustment))}</span>
+                </div>
+              )}
 
               {/* Combined Total */}
               <div className="flex justify-between items-center text-sm font-bold text-primary pt-1.5">
