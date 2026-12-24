@@ -7,7 +7,7 @@ import { ArrowRight, Truck } from 'lucide-react';
 import { useSiteSetting } from '@tithi/hooks/useSiteSetting';
 
 const SERVICE_IMAGES = {
-  local: '/local.png',
+  local: '/local2.png',
   intercity: '/intercity.png',
   labour: '/labour.png',
 };
@@ -290,7 +290,7 @@ function ServiceCard({ service, title }) {
             {title}
           </span>
 
-          <span className="service-book-now mt-auto inline-flex min-h-8 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-sky-700 px-1.5 py-1.5 text-[8px] font-bold text-white shadow-sm transition-colors duration-200 group-hover:bg-sky-800 sm:min-h-10 sm:gap-2 sm:px-5 sm:py-2 sm:text-sm sm:tracking-wide">
+          <span className="service-book-now mt-auto inline-flex min-h-8 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-sky-700 px-2 py-1.5 text-[10px] font-bold text-white shadow-sm transition-colors duration-200 group-hover:bg-sky-800 sm:min-h-10 sm:gap-2 sm:px-5 sm:py-2 sm:text-sm sm:tracking-wide">
             Book Now
             <ArrowRight className="hidden h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 sm:block" />
           </span>
