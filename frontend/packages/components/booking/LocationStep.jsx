@@ -788,7 +788,7 @@ function PlacesAddressBlock({ title, icon, role, serviceType, value, onChange, o
   const selectedRef = useRef(Boolean(visibleAddress(value) && value?.lat && value?.lng));
   const [inputVal, setInputVal] = useState(visibleAddress(value));
   const [floor, setFloor] = useState(value?.floor ?? 0);
-  const [liftAvailable, setLiftAvailable] = useState(value?.liftAvailable || false);
+  const [liftAvailable, setLiftAvailable] = useState(value?.liftAvailable ?? true);
   const [validationMsg, setValidationMsg] = useState('');
   const [isSelected, setIsSelected] = useState(Boolean(visibleAddress(value) && value?.lat && value?.lng));
   const [mapsState, setMapsState] = useState(hasUsableMapsKey ? 'loading' : 'error');

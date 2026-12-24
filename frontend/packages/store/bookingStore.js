@@ -10,14 +10,14 @@ const initialBookingData = {
   pickupLocation: {
     address: '',
     floor: 0,
-    liftAvailable: false,
+    liftAvailable: true,
     lat: null,
     lng: null
   },
   dropLocation: {
     address: '',
     floor: 0,
-    liftAvailable: false,
+    liftAvailable: true,
     lat: null,
     lng: null
   },

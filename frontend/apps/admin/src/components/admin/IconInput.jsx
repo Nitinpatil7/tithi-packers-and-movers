@@ -43,7 +43,13 @@ export default function IconInput({ value, onChange, uploadIcon, onValidityChang
     const timer = window.setTimeout(() => {
       image = new window.Image();
       image.onload = () => { window.clearTimeout(timeout); setValidation(''); onValidityChange?.(true); };
-      image.onerror = () => { window.clearTimeout(timeout); setValidation('Image could not load. Use a direct public image URL or upload a file.'); };
+      image.onerror = () => {
+        window.clearTimeout(timeout);
+        const isR2IconUrl = /^https:\/\/[^/]+\.r2\.dev\/icons\//i.test(url);
+        setValidation(isR2IconUrl
+          ? 'R2 could not serve this icon URL. Check that the object exists and is public, or upload the image file again.'
+          : 'Image could not load. Use a direct public image URL or upload a file.');
+      };
       image.src = url;
     }, 300);
     const timeout = window.setTimeout(() => {
