@@ -21,6 +21,7 @@ const tinyPng = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMB/axO9qkAAAAASUVORK5CYII=",
   "base64",
 );
+const tinySvg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#0ea5e9"/></svg>');
 const hashToken = (token) => crypto.createHash("sha256").update(token).digest("hex");
 const cdnBase = String(process.env.NEXT_PUBLIC_ICON_CDN || "").replace(/\/$/, "");
 const mongoUri = process.env.MONGO_URI;
@@ -181,13 +182,23 @@ const endpointTests = async () => {
 
     const fetched = await fetchImage(uploadedUrl);
     expect(fetched.status === 200, "endpoint public fetch", `expected 200, got ${fetched.status}`);
-    expect(fetched.contentType.includes("image/png"), "endpoint public fetch", `expected image/png, got ${fetched.contentType || "empty"}`);
+    expect(fetched.contentType.includes("image/webp"), "endpoint public fetch", `expected image/webp, got ${fetched.contentType || "empty"}`);
     pass("endpoint public fetch", `200 ${fetched.contentType}`);
 
-    const oversized = await postIcon(baseUrl, token, Buffer.alloc(501 * 1024), "large.png", "image/png");
+    const svgUpload = await postIcon(baseUrl, token, tinySvg, "icon.svg", "image/svg+xml");
+    const svgPayload = await readJson(svgUpload);
+    const svgUrl = svgPayload.data?.icon || svgPayload.icon;
+    expect(svgUpload.status === 201, "SVG upload conversion", `expected 201, got ${svgUpload.status}: ${svgPayload.message || ""}`);
+    expect(svgUrl && /\/icons\/[^/]+\.webp$/.test(svgUrl), "SVG upload conversion", `expected a .webp URL, got ${svgUrl || "empty"}`);
+    createdObjectKeys.add(keyFromPublicUrl(svgUrl));
+    const fetchedSvg = await fetchImage(svgUrl);
+    expect(fetchedSvg.status === 200 && fetchedSvg.contentType.includes("image/webp"), "SVG public WebP fetch", `expected 200 image/webp, got ${fetchedSvg.status} ${fetchedSvg.contentType || "empty"}`);
+    pass("SVG upload conversion", `200 ${fetchedSvg.contentType}`);
+
+    const oversized = await postIcon(baseUrl, token, Buffer.alloc(5 * 1024 * 1024 + 1), "large.png", "image/png");
     const oversizedPayload = await readJson(oversized);
     expect(oversized.status === 400, "oversized upload rejection", `expected 400, got ${oversized.status}`);
-    expect(/500 KB|smaller/i.test(oversizedPayload.message || ""), "oversized upload rejection", oversizedPayload.message || "missing message");
+    expect(/5 MB|smaller/i.test(oversizedPayload.message || ""), "oversized upload rejection", oversizedPayload.message || "missing message");
     pass("oversized upload rejection", oversizedPayload.message);
 
     const invalidType = await postIcon(baseUrl, token, Buffer.from("not an image"), "icon.txt", "text/plain");

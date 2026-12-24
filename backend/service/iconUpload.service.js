@@ -1,6 +1,6 @@
 const path = require("path");
 const { randomUUID } = require("crypto");
-const { PutObjectCommand } = require("@aws-sdk/client-s3");
+const { HeadObjectCommand, PutObjectCommand } = require("@aws-sdk/client-s3");
 const ApiError = require("../utility/apierror");
 const logger = require("../utility/logger");
 const { r2Client, bucketName } = require("../config/r2Client");
@@ -80,11 +80,8 @@ const compressCompletionProofImage = async (file) => compressImageToWebp(file, {
   baseName: "completion-proof",
 });
 
-const shouldCompressRasterImage = (file) => file?.mimetype !== "image/svg+xml";
-
 const compressIconImage = async (file) => {
   if (!file) return file;
-  if (!shouldCompressRasterImage(file)) return file;
   return compressImageToWebp(file, {
     maxBytes: ICON_MAX_BYTES,
     startWidth: 512,
@@ -129,7 +126,10 @@ const uploadImage = async (file, { folder = "icons", missingMessage = "Please se
   if (!cdnBase) throw new ApiError(500, `${errorLabel} CDN URL is not configured`);
 
   const extension = extensionFor(file).replace(".", "");
-  const key = `${folder}/${randomUUID()}-${extension}`;
+  const key = folder === "icons"
+    ? `${folder}/${randomUUID()}.${extension}`
+    : `${folder}/${randomUUID()}-${extension}`;
+  const imageUrl = `${cdnBase}/${key}`;
 
   try {
     await r2Client.send(new PutObjectCommand({
@@ -138,7 +138,6 @@ const uploadImage = async (file, { folder = "icons", missingMessage = "Please se
       Body: file.buffer,
       ContentType: file.mimetype,
     }));
-    return { imageUrl: `${cdnBase}/${key}`, icon: `${cdnBase}/${key}` };
   } catch (error) {
     logger.error(`R2 ${errorLabel.toLowerCase()} upload failed`, {
       error: error.message,
@@ -149,6 +148,29 @@ const uploadImage = async (file, { folder = "icons", missingMessage = "Please se
     });
     throw new ApiError(500, `${errorLabel} upload failed. Please try again.`);
   }
+
+  if (folder === "icons") {
+    try {
+      await r2Client.send(new HeadObjectCommand({ Bucket: bucketName, Key: key }));
+      const response = await fetch(imageUrl, {
+        method: "HEAD",
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!response.ok) throw new Error(`Public URL returned HTTP ${response.status}`);
+      if (!String(response.headers.get("content-type") || "").toLowerCase().startsWith("image/")) {
+        throw new Error("Public URL did not return an image content type");
+      }
+    } catch (error) {
+      logger.error(`R2 ${errorLabel.toLowerCase()} upload verification failed`, {
+        bucketName,
+        url: imageUrl,
+        error: error.message,
+      });
+      throw new ApiError(502, `${errorLabel} uploaded, but the public image URL could not be verified. Check the R2 bucket and public URL settings.`);
+    }
+  }
+
+  return { imageUrl, icon: imageUrl };
 };
 
 const uploadIcon = async (file) => {

@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react';
 import { ImageIcon } from 'lucide-react';
 import toast from 'react-hot-toast';
 
+const MAX_ICON_FILE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_ICON_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'];
+
 export function IconPreview({ icon, className = 'h-12 w-12' }) {
   const [failedIcon, setFailedIcon] = useState('');
   if (icon && failedIcon === icon) return <span className={`${className} grid place-items-center rounded-lg bg-sky-50 text-slate-400`}><ImageIcon className="h-5 w-5" /></span>;
@@ -66,12 +69,12 @@ export default function IconInput({ value, onChange, uploadIcon, onValidityChang
   const uploadFile = async (file) => {
     setUploadError('');
     if (!file) return;
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-      setUploadError('Icon must be a PNG, JPEG, or WebP image.');
+    if (!ALLOWED_ICON_TYPES.includes(file.type)) {
+      setUploadError('Icon must be a PNG, JPEG, WebP, or SVG image.');
       return;
     }
-    if (file.size > 500 * 1024) {
-      setUploadError('Icon image must be 500 KB or smaller.');
+    if (file.size > MAX_ICON_FILE_BYTES) {
+      setUploadError('Icon image must be 5 MB or smaller.');
       return;
     }
     try {
@@ -93,7 +96,7 @@ export default function IconInput({ value, onChange, uploadIcon, onValidityChang
 
   const pasteIcon = async (event) => {
     const items = Array.from(event.clipboardData?.items || []);
-    const imageItem = items.find((item) => item.kind === 'file' && ['image/png', 'image/jpeg', 'image/webp'].includes(item.type));
+    const imageItem = items.find((item) => item.kind === 'file' && ALLOWED_ICON_TYPES.includes(item.type));
     const imageFile = imageItem?.getAsFile();
     if (imageFile) {
       event.preventDefault();
@@ -135,7 +138,7 @@ export default function IconInput({ value, onChange, uploadIcon, onValidityChang
             <label className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-white px-4 py-3 text-sm font-bold text-sky-700 shadow-sm hover:bg-sky-50 dark:bg-slate-900 dark:text-sky-200 ${uploadIcon.isPending ? 'pointer-events-none opacity-60' : ''}`}>
               <ImageIcon className="h-4 w-4" />
               {uploadIcon.isPending ? 'Uploading...' : 'Choose file'}
-              <input type="file" accept="image/png,image/jpeg,image/webp" onChange={chooseFile} className="sr-only" disabled={uploadIcon.isPending} />
+              <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={chooseFile} className="sr-only" disabled={uploadIcon.isPending} />
             </label>
           </div>
         )}
