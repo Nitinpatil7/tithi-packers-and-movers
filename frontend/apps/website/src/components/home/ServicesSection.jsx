@@ -52,7 +52,7 @@ export default function ServicesSection() {
   };
 
   return (
-    <section id="services" className="relative z-10 overflow-x-clip overflow-y-visible bg-hero-gradient py-14 sm:py-16 lg:py-20">
+    <section id="services" className="relative z-10 overflow-x-clip overflow-y-visible bg-hero-gradient py-10 sm:py-16 lg:py-20">
       <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-bg-border to-transparent" />
       <div className="absolute inset-0 pattern-dots opacity-60 pointer-events-none" />
 
@@ -74,7 +74,7 @@ export default function ServicesSection() {
         </div>
 
         <div
-          className="order-2 mx-auto mt-8 grid max-w-5xl grid-cols-3 items-stretch gap-2 sm:gap-4 lg:order-2 lg:mt-8 lg:max-w-6xl lg:gap-6 xl:max-w-7xl"
+          className="order-2 mx-auto mt-5 grid max-w-5xl grid-cols-3 items-stretch gap-2 sm:gap-4 lg:order-2 lg:mt-8 lg:max-w-6xl lg:gap-6 xl:max-w-7xl"
         >
           {services.map((service) => (
             <ServiceCard
@@ -267,40 +267,32 @@ export default function ServicesSection() {
 }
 
 function ServiceCard({ service, title }) {
-  const titleWords = title.split(' ');
-  const orangeTitle = titleWords.pop() || title;
-  const blueTitle = titleWords.join(' ') || title;
-
   return (
     <article className="h-full">
       <Link
         href={service.path}
-        className="service-card-link group flex h-full min-w-0 flex-col overflow-hidden rounded-lg border border-sky-100 bg-white/86 text-center shadow-[0_14px_34px_rgba(3,105,161,.10)] outline-none transition-colors duration-200 hover:border-sky-300 focus-visible:ring-4 focus-visible:ring-sky-200 dark:border-sky-300/20 dark:bg-sky-400/10 dark:hover:border-sky-300/45 dark:focus-visible:ring-sky-300/25 lg:rounded-xl"
+        className="service-card-link group flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200/80 bg-white text-center shadow-[0_8px_24px_rgba(15,23,42,.07)] outline-none transition duration-200 hover:-translate-y-1 hover:border-sky-300 hover:shadow-[0_16px_32px_rgba(15,23,42,.12)] focus-visible:ring-4 focus-visible:ring-sky-200 dark:border-sky-300/20 dark:bg-slate-900/70 dark:hover:border-sky-300/45 dark:focus-visible:ring-sky-300/25"
       >
-        <span className="service-image-frame block w-full overflow-hidden rounded-t-lg bg-white p-1 dark:bg-bg-white lg:h-40 xl:h-44">
+        <span className="service-image-frame flex h-20 w-full items-center justify-center overflow-hidden bg-slate-50 px-2 py-1 sm:h-36 lg:h-40 xl:h-44 dark:bg-slate-800/70">
           <Image
             src={service.image}
-            alt="Tithi Packers and Movers in Surat"
+            alt={`${title} service by Tithi Packers and Movers`}
             width={240}
             height={240}
             loading="lazy"
             sizes="(min-width: 1024px) 320px, (min-width: 640px) 30vw, 33vw"
-            className="service-card-image aspect-square w-full rounded-md object-cover lg:h-full lg:aspect-auto"
+            className="service-card-image h-full w-full rounded-lg object-contain transition-transform duration-300 group-hover:scale-[1.03]"
           />
         </span>
 
-        <span className="flex flex-1 flex-col items-center gap-3 px-1.5 pb-3 pt-2 sm:px-3 sm:pb-5 sm:pt-3 lg:px-4 lg:pb-4">
-        
-          <span className="service-card-title flex min-h-[2.5em] max-w-full flex-wrap items-center justify-center gap-x-1 text-[13px] font-black uppercase leading-tight sm:text-xs md:text-sm lg:text-base">
-            <span className="text-primary">{blueTitle}</span>{' '}
-            <span className="text-orange-500">{orangeTitle}</span>
+        <span className="flex flex-1 flex-col items-center gap-2 px-1.5 pb-2 pt-2 sm:gap-3 sm:px-4 sm:pb-5 sm:pt-4 lg:px-5 lg:pb-5">
+          <span className="service-card-title flex min-h-[2.4em] max-w-full items-center justify-center text-[11px] font-bold leading-tight text-slate-800 sm:min-h-[2.5em] sm:text-sm sm:leading-snug lg:text-base dark:text-white">
+            {title}
           </span>
 
-         
-
-          <span className="service-book-now mt-auto inline-flex items-center justify-center gap-1 rounded-full bg-orange-500 px-2 py-2 text-[9px] font-black uppercase tracking-wide text-white shadow-[0_6px_14px_rgba(249,115,22,.24)] transition-colors duration-200 hover:bg-orange-600 sm:gap-2 sm:px-6 sm:py-2.5 sm:text-sm">
+          <span className="service-book-now mt-auto inline-flex min-h-8 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-sky-700 px-1.5 py-1.5 text-[8px] font-bold text-white shadow-sm transition-colors duration-200 group-hover:bg-sky-800 sm:min-h-10 sm:gap-2 sm:px-5 sm:py-2 sm:text-sm sm:tracking-wide">
             Book Now
-            <ArrowRight className="h-3 w-3 sm:h-4 sm:w-4" />
+            <ArrowRight className="hidden h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 sm:block" />
           </span>
         </span>
       </Link>

@@ -235,13 +235,33 @@ function getInclusions(rule) {
   }
 
   const freeItemCount = (rule.freeItemAllowance || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0);
-  const freeDistance = (rule.distancePricing?.slabs || []).find((item) => item.isFree);
-  const freeFloor = (rule.floorPricing?.slabs || []).find((item) => item.isFree);
+  const distanceIncluded = getIncludedSlabRange(rule.distancePricing?.slabs || [], 'fromKm', 'toKm', 'km');
+  const floorIncluded = getIncludedSlabRange(rule.floorPricing?.slabs || [], 'fromFloor', 'toFloor', 'floor');
 
   return [
     { icon: Boxes, label: 'Items included', value: freeItemCount ? `${freeItemCount} eligible inventory item(s)` : 'Base allowance managed in admin' },
-    { icon: MapPinned, label: 'Distance included', value: freeDistance ? freeDistance.label || `${freeDistance.fromKm}-${freeDistance.toKm || '+'} km` : 'As per distance slabs' },
-    { icon: CheckCircle2, label: 'Floor included', value: freeFloor ? freeFloor.label || `${freeFloor.fromFloor}-${freeFloor.toFloor || '+'} floor` : 'As per floor slabs' },
+    { icon: MapPinned, label: 'Distance included', value: distanceIncluded },
+    { icon: CheckCircle2, label: 'Floor included', value: floorIncluded },
   ];
+}
+
+function getIncludedSlabRange(slabs, fromKey, toKey, unit) {
+  const freeSlabs = slabs.filter((slab) => slab.isFree).sort((a, b) => Number(a[fromKey]) - Number(b[fromKey]));
+  if (!freeSlabs.length) return `As per ${unit === 'km' ? 'distance' : 'floor'} slabs`;
+
+  const first = freeSlabs[0];
+  const firstLabel = first.label || `${first[fromKey]}-${first[toKey] || '+'} ${unit}`;
+  let rangeEnd = first[toKey];
+  let extended = false;
+
+  for (const slab of freeSlabs.slice(1)) {
+    if (rangeEnd === null || rangeEnd === undefined || rangeEnd === '' || Math.abs(Number(slab[fromKey]) - Number(rangeEnd)) > 1e-9) break;
+    rangeEnd = slab[toKey];
+    extended = true;
+  }
+
+  if (!extended) return firstLabel;
+  if (rangeEnd === null || rangeEnd === undefined || rangeEnd === '') return `${first[fromKey]}+ ${unit}`;
+  return `${first[fromKey]}-${rangeEnd} ${unit}`;
 }
 
